@@ -1,0 +1,26 @@
+# Take off, burn a jet charge and fire, then R drops the whole run and starts again in the air.
+seed 1
+hold boost 1
+expect state = playing
+expect charge = 2
+wait 10
+tap boost
+wait 4
+expect charge = 1
+expect vy > 0
+expect hero.y > 6
+expect sound.boost >= 1
+hold fire 1
+expect shots = 1
+expect hits = 0
+tap restart
+expect state = playing
+expect kills = 0
+expect shots = 0
+expect hits = 0
+expect charge = 2
+expect hero.y > 5.5
+expect hero.z = 12
+wait 30
+expect state = playing
+expect boots > 3

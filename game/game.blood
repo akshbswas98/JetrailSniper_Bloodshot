@@ -1,0 +1,332 @@
+/// Jetrail Sniper: a first-person trick-shot arena in a sunlit sanctuary above a brilliant blue void.
+/// Snipe all 15 hovering magenta orbs in one airborne chain. Every hit refills the jet boost at once.
+/// If your boots touch the marked floor after takeoff, you are grounded.
+///
+/// The rules are here; world.blood builds the meshes, picture.blood draws the sanctuary and hud.blood writes the words.
+namespace game
+
+// The actions, in the order of `about`.
+const LEFT: u32 = 0
+const RIGHT: u32 = 1
+const AHEAD: u32 = 2
+const BACK: u32 = 3
+const BOOST: u32 = 4
+const FIRE: u32 = 5
+const RESTART: u32 = 6
+
+// What the game is made of.
+const ORB_N: u32 = 15
+const START: kit.Vec3 = kit.Vec3 { x: 0.0, y: 5.6, z: 12.0 }
+const G: f32 = 7.0
+const BOOST_V: f32 = 9.2
+const MAX_CHARGE: u32 = 2
+const DRIFT_SPEED: f32 = 9.0
+const DRIFT_RESP: f32 = 0.065
+/// How far below the eye the boots are.
+const BOOT_Y: f32 = 0.9
+const FLOOR_Y: f32 = 0.0
+const R_MAX: f32 = 17.0
+const CEIL: f32 = 26.5
+const TILT_MAX: f32 = 1.35
+const LENS: f32 = 86.0
+const COOLDOWN: u32 = 12
+/// cos(4.5 degrees): the cone in which a rail shot shatters an orb.
+const HIT_COS: f32 = 0.996917
+/// cos(8 degrees): inside this cone the mouse slows down around an orb.
+const ASSIST_COS: f32 = 0.990268
+const ASSIST_SCALE: f32 = 0.45
+const BEAM_SLOTS: u32 = 6
+const BEAM_LIFE: f32 = 1.35
+/// Steps a rail beam of a miss lingers.
+const MISS_LIFE: f32 = 0.42
+
+/// The one sound of its own: the thin zap of a missed rail shot.
+const ZIP: u32 = 0
+
+/// A rail shot as the picture shows it, burning its way into the air.
+@derive(Copy)
+pub struct Shot {
+    from: kit.Vec3 = kit.Vec3 {}
+    to: kit.Vec3 = kit.Vec3 {}
+    when: u32 = 0
+    hit: bool = false
+}
+
+pub struct Play {
+    seed: u64
+    detail: u32
+    state: kit.State = .Menu
+    /// Steps since the page was opened. It keeps going through restarts and ends.
+    clock: u32 = 1000
+    began: u32 = 0
+    ended: u32 = 0
+    /// The eye, the air drift and the fall.
+    at: kit.Vec3 = START
+    vel: kit.Vec3 = kit.Vec3 {}
+    vy: f32 = 0.0
+    yaw: f32 = 0.0
+    tilt: f32 = 0.0
+    charge: u32 = 2
+    cooldown: u32 = 0
+    /// Picture only: the body jolt of a boost and the kick of a shot.
+    kick: f32 = 0.0
+    recoil: f32 = 0.0
+    assisting: bool = false
+    /// When each orb was shattered, 0 while it still hovers.
+    gone: [u32; 15] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    kills: u32 = 0
+    shots: u32 = 0
+    hits: u32 = 0
+    /// When a kill last refilled jets that had been spent; 0: nothing to announce.
+    toasted: u32 = 0
+    last_kill: u32 = 0
+    win_steps: u32 = 0
+    /// The shortest winning chain so far, in steps. 0: none yet.
+    best: u32 = 0
+    beams: [Shot; 6] = [Shot {}, Shot {}, Shot {}, Shot {}, Shot {}, Shot {}]
+    beam_next: u32 = 0
+}
+
+/// Where the k-th orb hovers: a spiral tower climbing through the sanctuary.
+fn orb_pos(k: u32) -> kit.Vec3 {
+    let all: [kit.Vec3; 15] = [
+        kit.vec3(0.0, 5.2, -2.0), kit.vec3(-5.5, 5.8, -6.0), kit.vec3(5.0, 6.6, -7.5),
+        kit.vec3(-1.5, 7.8, -11.0), kit.vec3(7.5, 8.8, -10.5), kit.vec3(-7.5, 9.6, -9.0),
+        kit.vec3(2.5, 10.6, -6.0), kit.vec3(8.0, 11.6, -3.0), kit.vec3(-4.5, 12.4, -2.0),
+        kit.vec3(-8.5, 13.4, -7.0), kit.vec3(6.0, 14.4, -11.5), kit.vec3(0.0, 15.4, -8.0),
+        kit.vec3(-7.0, 16.6, -3.5), kit.vec3(4.0, 18.0, -5.5), kit.vec3(-1.0, 19.6, -9.5),
+    ]
+    all[std.num.min(k, ORB_N - 1).to_u64()]
+}
+
+fn fresh(seed: u64, detail: u32) -> Play { Play { seed, detail } }
+
+impl kit.Game for Play {
+    fn about() -> kit.About {
+        kit.about("Jetrail Sniper")
+            .mouse(.Look)
+            .retune(.Hit, kit.Tone { like: .Hit, pitch: 1.45, long: 0.7, bright: 0.85, body: 0.35, rough: 0.3, room: 0.45 })
+            .retune(.Break, kit.Tone { like: .Break, pitch: 1.3, long: 0.8, bright: 0.8, body: 0.45, rough: 0.4, room: 0.5 })
+            .retune(.Boost, kit.Tone { like: .Boost, pitch: 0.85, long: 1.15, bright: 0.55, body: 0.75, rough: 0.45, room: 0.3 })
+            .retune(.Pass, kit.Tone { like: .Pass, pitch: 1.1, bright: 0.8, body: 0.4, room: 0.5 })
+            .sound("zip", kit.Tone { like: .Pass, pitch: 2.1, long: 0.55, bright: 0.95, body: 0.25, rough: 0.55, room: 0.25 })
+            .action("left", ["KeyA", "ArrowLeft"])
+            .action("right", ["KeyD", "ArrowRight"])
+            .action("ahead", ["KeyW", "ArrowUp"])
+            .action("back", ["KeyS", "ArrowDown"])
+            .action("boost", ["Space"])
+            .action("fire", ["Mouse0"])
+            .action("restart", ["KeyR"])
+    }
+
+    fn meshes(level: u32) -> Vec<kit.Mesh> { own_meshes(level) }
+    fn start(seed: u64, level: u32) -> Self { fresh(seed, level) }
+
+    fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
+        g.clock += 1
+        // the picture's kicks settle on their own
+        g.kick *= 0.86
+        g.recoil *= 0.82
+        if g.kick < 0.002 { g.kick = 0.0 }
+        if g.recoil < 0.002 { g.recoil = 0.0 }
+        // R is a new takeoff at any time; the clock and the best chain stay.
+        if i.pressed(RESTART) {
+            let (keep_clock, keep_best) = (g.clock, g.best)
+            g = fresh(g.seed, g.detail)
+            g.clock = keep_clock
+            g.best = keep_best
+            g.state = .Playing
+            g.began = g.clock
+            s.play(.Click, kit.How { loud: 0.8, pitch: 1.25 })
+            return
+        }
+        if g.state == .Menu {
+            // any key or click takes off
+            if i.now.held != 0 {
+                g.state = .Playing
+                g.began = g.clock
+                s.play(.Click, kit.How { loud: 0.8 })
+                s.play(.Boost, kit.How { loud: 0.7 })
+            }
+            return
+        }
+        if g.state == .Playing { playing(mut g, i, mut s) }
+    }
+
+    fn state(g: Self) -> kit.State { g.state }
+
+    fn numbers(g: Self, mut n: kit.Numbers) {
+        n.place("hero", g.at)
+        n.number("yaw", g.yaw)
+        n.number("tilt", g.tilt)
+        n.number("vy", g.vy)
+        n.count("charge", g.charge.to_i64())
+        n.count("kills", g.kills.to_i64())
+        n.count("left", (ORB_N - g.kills).to_i64())
+        n.count("shots", g.shots.to_i64())
+        n.count("hits", g.hits.to_i64())
+        let spent = if g.state == .Won { g.win_steps } else if g.state == .Lost { g.ended - g.began } else if g.state == .Playing { g.clock - g.began } else { 0 }
+        n.number("seconds", spent.to_f32() * kit.STEP)
+        n.number("boots", g.at.y - BOOT_Y)
+        n.flag("assisting", g.assisting)
+        n.count("best", g.best.to_i64())
+    }
+
+    /// The game's own player: swings the view to the orb nearest the crosshair, fires when it is on it,
+    /// and boosts whenever the boots are about to meet the floor.
+    fn auto(g: Self) -> Option<kit.Moves> {
+        if g.state == .Menu { return .Some(kit.Moves { held: kit.holding([BOOST]) }) }
+        if g.state != .Playing { return .Some(kit.Moves {}) }
+        let aim = kit.way_of(g.yaw, g.tilt)
+        let target = g.at.plus(aim.times(10.0))
+        let best = -2.0f32
+        for k in 0..ORB_N {
+            let c = orb_cos(g, k, aim)
+            if c > best { best = c ; target = orb_pos(k) }
+        }
+        let dir = target.minus(g.at).unit()
+        let want_yaw = kit.yaw_of(dir)
+        let want_tilt = std.f32.asin(dir.y.clamp(-1.0, 1.0))
+        let dyaw = kit.turn_between(g.yaw, want_yaw)
+        let dtilt = want_tilt - g.tilt
+        let gain = 0.38f32
+        let lx = (-dyaw * gain).clamp(-0.11, 0.11)
+        let ly = (dtilt * gain).clamp(-0.11, 0.11)
+        let held: u32 = 0
+        if g.cooldown == 0 && dir.dot(aim) > 0.9992 { held |= kit.holding([FIRE]) }
+        // falling: how long until the boots meet the floor?
+        let drop = (g.at.y - BOOT_Y - FLOOR_Y).max(0.0)
+        let t_hit = (g.vy + (g.vy * g.vy + 2.0 * G * drop).sqrt()) / G
+        if g.charge > 0 && g.vy < 1.0 && (t_hit < 0.62 || g.at.y < BOOT_Y + 1.4) { held |= kit.holding([BOOST]) }
+        .Some(kit.Moves { held, look_x: lx, look_y: ly })
+    }
+
+    fn draw(g: Self, mut p: kit.Picture) {
+        p.time = ((g.clock.to_f32() - 1.0 + p.between).max(0.0)) * kit.STEP
+        p.camera = eye_of(g, p.between)
+        world(mut p, g)
+        hud(mut p.words, g)
+    }
+}
+
+/// The cosine of the angle between `aim` and the line from the eye to orb k. -2 when that orb is already shattered,
+/// so a dead orb never passes a "near the crosshair" test.
+fn orb_cos(g: Play, k: u32, aim: kit.Vec3) -> f32 {
+    if g.gone[k.to_u64()] != 0 { return -2.0 }
+    orb_pos(k).minus(g.at).unit().dot(aim)
+}
+
+/// Whether the crosshair is close to an orb that still hovers: then the mouse turns more slowly.
+fn near_orb(g: Play) -> bool {
+    let aim = kit.way_of(g.yaw, g.tilt)
+    for k in 0..ORB_N {
+        let c = orb_cos(g, k, aim)
+        if c > 0.0 && c > ASSIST_COS { return true }
+    }
+    false
+}
+
+/// One step of a run that is in the air.
+fn playing(mut g: Play, i: kit.Input, mut s: kit.Sound) {
+    // aim: the mouse turns the view, slower while it is near an orb so a flick settles on it
+    let assist = near_orb(g)
+    g.assisting = assist
+    let sense = if assist { ASSIST_SCALE } else { 1.0 }
+    g.yaw -= i.now.look_x * sense
+    g.tilt = (g.tilt + i.now.look_y * sense).clamp(-TILT_MAX, TILT_MAX)
+    // jet boost straight up
+    if i.pressed(BOOST) && g.charge > 0 {
+        g.charge -= 1
+        g.vy = BOOST_V
+        g.kick = 1.0
+        s.play(.Boost, kit.How { loud: 0.85, pitch: 0.93 + 0.1 * (MAX_CHARGE - g.charge).to_f32() })
+    }
+    // air drift
+    let wish = kit.vec3(i.axis(LEFT, RIGHT), 0.0, i.axis(BACK, AHEAD)).turned(g.yaw)
+    if wish.length() > 1.0 { wish = wish.unit() }
+    let want = wish.times(DRIFT_SPEED)
+    g.vel = g.vel.plus(want.minus(g.vel).times(DRIFT_RESP))
+    g.at = g.at.plus(g.vel.times(kit.STEP))
+    // the pull of the void
+    g.vy -= G * kit.STEP
+    g.at.y += g.vy * kit.STEP
+    // stay inside the ring of pillars and under the open sky
+    let flat = g.at.level()
+    let r = flat.length()
+    if r > R_MAX {
+        let out = flat.times(1.0 / r)
+        g.at = kit.vec3(out.x * R_MAX, g.at.y, out.z * R_MAX)
+        let away = g.vel.dot(out)
+        if away > 0.0 { g.vel = g.vel.minus(out.times(away)) }
+    }
+    if g.at.y > CEIL {
+        g.at.y = CEIL
+        if g.vy > 0.0 { g.vy = 0.0 }
+    }
+    // the rail beam
+    if g.cooldown > 0 { g.cooldown -= 1 }
+    if i.holds(FIRE) && g.cooldown == 0 { shoot(mut g, mut s) }
+    // wind over the jet suit
+    s.hold(.Wind, kit.How { loud: (0.10 + 0.014 * g.vel.length() + 0.02 * g.vy.abs()).clamp(0.0, 0.6), pitch: (0.8 + 0.035 * g.vy).clamp(0.55, 1.4) })
+    // the end of the run: the last orb is gone, or the boots have reached the floor
+    if g.kills == ORB_N {
+        finish(mut g, .Won)
+        g.win_steps = g.clock - g.began
+        if g.best == 0 || g.win_steps < g.best { g.best = g.win_steps }
+        s.play(.Win, kit.How { loud: 0.95 })
+    } else if g.at.y - BOOT_Y <= FLOOR_Y {
+        // the ranger comes to rest standing on the floor
+        g.at = kit.vec3(g.at.x, BOOT_Y, g.at.z)
+        g.vy = 0.0
+        g.vel = kit.Vec3 {}
+        finish(mut g, .Lost)
+        s.play(.Hit, kit.How { loud: 0.85, pitch: 0.55 })
+        s.play(.Lose, kit.How { loud: 0.9 })
+    }
+}
+
+/// The run is over, won or lost: the state, and the moment that the camera and the end panel count from.
+fn finish(mut g: Play, how: kit.State) {
+    g.state = how
+    g.ended = g.clock
+    g.assisting = false
+}
+
+/// Fire the rail beam along the crosshair. The orb nearest to it inside the cone shatters; a hit refills the boost.
+fn shoot(mut g: Play, mut s: kit.Sound) {
+    g.cooldown = COOLDOWN
+    g.shots += 1
+    g.recoil = 1.0
+    if g.kick < 0.4 { g.kick = 0.4 }
+    let aim = kit.way_of(g.yaw, g.tilt)
+    let pick: i32 = -1
+    let best: f32 = HIT_COS
+    for k in 0..ORB_N {
+        if g.gone[k.to_u64()] != 0 { continue }
+        let d = orb_pos(k).minus(g.at)
+        let len = d.length()
+        let c = if len < 0.6 { 1.0 } else { d.dot(aim) / len }
+        if c > best || (pick < 0 && c >= best) { best = c ; pick = k.to_i32() }
+    }
+    let hit = pick >= 0
+    let to = if hit { orb_pos(pick.to_u32()) } else { g.at.plus(aim.times(90.0)) }
+    g.beams[g.beam_next.to_u64()] = Shot { from: g.at, to, when: g.clock, hit }
+    g.beam_next = (g.beam_next + 1) % BEAM_SLOTS
+    if hit {
+        let k = pick.to_u32()
+        let n = g.kills
+        g.gone[k.to_u64()] = g.clock
+        g.kills += 1
+        g.hits += 1
+        // a spent jet is refilled at once: only then does the picture announce it
+        if g.charge < MAX_CHARGE { g.toasted = g.clock }
+        g.charge = MAX_CHARGE
+        g.last_kill = g.clock
+        s.play(.Hit, kit.How { loud: 0.9, pitch: 1.0 + 0.04 * (n % 5).to_f32() })
+        s.play(.Break, kit.How { loud: 0.9, pitch: 0.9 + 0.05 * (n % 8).to_f32() })
+        s.play(.Pass, kit.How { loud: 0.5, pitch: 1.4 + 0.07 * (n % 8).to_f32() })
+    } else {
+        s.play(.Own(ZIP), kit.How { loud: 0.7 })
+        s.play(.Hit, kit.How { loud: 0.5, pitch: 0.75 })
+    }
+}

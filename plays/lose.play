@@ -1,0 +1,25 @@
+# Take off and never boost: the boots drift down to the marked floor and the run is lost.
+seed 1
+hold boost 1
+expect state = playing
+wait 30
+expect state = playing
+expect boots > 3
+expect kills = 0
+wait 45
+expect state = lost
+expect boots = 0
+expect kills = 0
+expect seconds > 1
+expect sound.lose >= 1
+wait 60
+expect state = lost
+# R puts the ranger back in the air with a fresh run
+tap restart
+expect state = playing
+expect kills = 0
+expect shots = 0
+expect charge = 2
+expect hero.y > 5.5
+wait 20
+expect state = playing

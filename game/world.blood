@@ -1,0 +1,468 @@
+/// Own triangle meshes for Jetrail Sniper: fluted marble columns, gilded capitals, faceted magenta targets,
+/// the golden rail rifle, the hovering ranger, the armillary rings and the marked-out floor.
+/// Every piece is built face by face from points; nothing is a bare box or ball.
+namespace game
+
+// The numbers of the own meshes, in the order `own_meshes` gives them.
+/// Fluted shaft: radius 1 at the bottom and y from 0 to 1.
+pub const M_COLUMN: u32 = 0
+/// Gilded capital in the shaft's radius and height 1.
+pub const M_CAPITAL: u32 = 1
+/// Stepped round base, radius 1.5, height 1.
+pub const M_BASE: u32 = 2
+/// Faceted target gem, radius 1; the helmets and shoulder gems too.
+pub const M_ORB: u32 = 3
+/// Small twisted crystal shard, unit size.
+pub const M_SHARD: u32 = 4
+/// The rifle's ivory body, pointing to -z.
+pub const M_GUN_BODY: u32 = 5
+/// The rifle's gold forks, collars and cell.
+pub const M_GUN_GOLD: u32 = 6
+/// The rifle's glowing rail and strips.
+pub const M_GUN_CORE: u32 = 7
+/// Flat disc, radius 1, facing up.
+pub const M_DISC: u32 = 8
+/// Hazard annulus 0.80 to 0.93, amber stripes.
+pub const M_HAZARD_A: u32 = 9
+/// The same annulus, dark stripes.
+pub const M_HAZARD_B: u32 = 10
+/// Flat gold inlay ring, 0.955 to 1.0.
+pub const M_RING: u32 = 11
+/// Eight flat spokes from 0.15 to 1.0 of the radius.
+pub const M_SPOKE: u32 = 12
+/// Floating island underside, radius 1 at y = 0, pointed at y = -1.
+pub const M_UNDER: u32 = 13
+/// The ranger's chest, y from -0.50 to -0.02.
+pub const M_TORSO: u32 = 14
+/// Tapered limb, unit wide and one long, about the vertical.
+pub const M_LIMB: u32 = 15
+/// The ranger's jet pack with its tanks and vents.
+pub const M_PACK: u32 = 16
+/// A sculpted jet boot, unit size, toe to -z.
+pub const M_BOOT: u32 = 17
+/// Flared jet nozzle, radius 1.5 at the bottom.
+pub const M_NOZZLE: u32 = 18
+/// Thin golden armillary ring in the flat, radius 1.
+pub const M_HALO: u32 = 19
+
+/// Every mesh `own_meshes` builds, in the order of the M_ constants.
+pub fn own_meshes(level: u32) -> Vec<kit.Mesh> {
+    let few = level == 0
+    let many = level >= 2
+    let flutes: u32 = if few { 12 } else { 16 }
+    let segs: u32 = if many { 5 } else if few { 3 } else { 4 }
+    let rows: u32 = if many { 7 } else { 5 }
+    let round: u32 = if few { 14 } else { 20 }
+    [
+        column_mesh(flutes, segs, rows), capital_mesh(round), base_mesh(round), orb_mesh(1), shard_mesh(),
+        gun_body_mesh(), gun_gold_mesh(), gun_core_mesh(), disc_mesh(if few { 28 } else { 48 }), hazard_mesh(0, if few { 2 } else { 3 }), hazard_mesh(1, if few { 2 } else { 3 }),
+        ring_mesh(if few { 36 } else { 64 }), spoke_mesh(), under_mesh(if few { 10 } else { 12 }), torso_mesh(), limb_mesh(),
+        pack_mesh(), boot_mesh(), nozzle_mesh(), halo_mesh(if few { 36 } else { 56 }),
+    ]
+}
+
+// ---------- helpers ----------
+
+/// A triangle with its front facing away from `inside`.
+fn add_facet(mut m: kit.Mesh, a: kit.Vec3, b: kit.Vec3, c: kit.Vec3, inside: kit.Vec3) {
+    let n = b.minus(a).cross(c.minus(a))
+    if n == (kit.Vec3 {}) { return }
+    if n.dot(a.minus(inside)) < 0.0 { m.triangle(a, c, b) } else { m.triangle(a, b, c) }
+}
+
+fn ring_at(r: f32, y: f32, a: f32) -> kit.Vec3 { kit.vec3(r * a.cos(), y, r * a.sin()) }
+
+/// Outward normal in the (radius, y) plane of a lathe profile.
+fn out_normal(dr: f32, dy: f32) -> [f32; 2] {
+    let l = (dr * dr + dy * dy).sqrt()
+    if l < 0.000001 { [1.0, 0.0] } else { [dy / l, -dr / l] }
+}
+
+/// A smooth surface of revolution about the vertical, from a profile of (radius, y) points.
+fn lathe(mut m: kit.Mesh, sides: u32, profile: [[f32; 2]]) {
+    let n = profile.len()
+    for k in 0..(n - 1) {
+        let p = profile[k]
+        let q = profile[k + 1]
+        let before = profile[if k == 0 { 0 } else { k - 1 }]
+        let after = profile[if k + 2 >= n { n - 1 } else { k + 2 }]
+        let n0 = out_normal(q[0] - before[0], q[1] - before[1])
+        let n1 = out_normal(after[0] - p[0], after[1] - p[1])
+        for i in 0..sides {
+            let a0 = i.to_f32() * std.f32.TAU / sides.to_f32()
+            let a1 = (i + 1).to_f32() * std.f32.TAU / sides.to_f32()
+            let i00 = m.corner(ring_at(p[0], p[1], a0), kit.vec3(n0[0] * a0.cos(), n0[1], n0[0] * a0.sin()).unit_or(kit.UP))
+            let i01 = m.corner(ring_at(p[0], p[1], a1), kit.vec3(n0[0] * a1.cos(), n0[1], n0[0] * a1.sin()).unit_or(kit.UP))
+            let i10 = m.corner(ring_at(q[0], q[1], a0), kit.vec3(n1[0] * a0.cos(), n1[1], n1[0] * a0.sin()).unit_or(kit.UP))
+            let i11 = m.corner(ring_at(q[0], q[1], a1), kit.vec3(n1[0] * a1.cos(), n1[1], n1[0] * a1.sin()).unit_or(kit.UP))
+            m.join(i00, i10, i11)
+            m.join(i00, i11, i01)
+        }
+    }
+}
+
+/// A faceted surface of revolution about the vertical; every face turned away from `inside`.
+fn facets(mut m: kit.Mesh, sides: u32, profile: [[f32; 2]], inside: kit.Vec3) {
+    let n = profile.len()
+    for k in 0..(n - 1) {
+        let p = profile[k]
+        let q = profile[k + 1]
+        for i in 0..sides {
+            let a0 = i.to_f32() * std.f32.TAU / sides.to_f32()
+            let a1 = (i + 1).to_f32() * std.f32.TAU / sides.to_f32()
+            let q00 = ring_at(p[0], p[1], a0)
+            let q01 = ring_at(p[0], p[1], a1)
+            let q10 = ring_at(q[0], q[1], a0)
+            let q11 = ring_at(q[0], q[1], a1)
+            add_facet(mut m, q00, q10, q11, inside)
+            add_facet(mut m, q00, q11, q01, inside)
+        }
+    }
+}
+
+/// A faceted rectangular block with its middle at `center` and half-sizes `half`.
+fn add_block(mut m: kit.Mesh, center: kit.Vec3, half: kit.Vec3) {
+    let corners: Vec<kit.Vec3> = []
+    for sx in [-1.0f32, 1.0] {
+        for sy in [-1.0f32, 1.0] {
+            for sz in [-1.0f32, 1.0] {
+                corners.push(center.plus(kit.vec3(sx * half.x, sy * half.y, sz * half.z)))
+            }
+        }
+    }
+    // corners are numbered by (sx, sy, sz): 0 = (-,-,-), 1 = (-,-,+), 2 = (-,+,-), 3 = (-,+,+), 4 = (+,-,-), ...
+    let faces: [[u32; 4]; 6] = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+    for f in faces {
+        let (a, b, c, d) = (corners[f[0].to_u64()], corners[f[1].to_u64()], corners[f[2].to_u64()], corners[f[3].to_u64()])
+        add_facet(mut m, a, b, c, center)
+        add_facet(mut m, a, c, d, center)
+    }
+}
+
+/// A faceted tube standing on the vertical, between y0 and y1.
+fn add_y_tube(mut m: kit.Mesh, sides: u32, r0: f32, r1: f32, y0: f32, y1: f32, x: f32, z: f32) {
+    let inside = kit.vec3(x, (y0 + y1) * 0.5, z)
+    for i in 0..sides {
+        let a0 = i.to_f32() * std.f32.TAU / sides.to_f32()
+        let a1 = (i + 1).to_f32() * std.f32.TAU / sides.to_f32()
+        let p00 = kit.vec3(x + r0 * a0.cos(), y0, z + r0 * a0.sin())
+        let p01 = kit.vec3(x + r0 * a1.cos(), y0, z + r0 * a1.sin())
+        let p10 = kit.vec3(x + r1 * a0.cos(), y1, z + r1 * a0.sin())
+        let p11 = kit.vec3(x + r1 * a1.cos(), y1, z + r1 * a1.sin())
+        add_facet(mut m, p00, p10, p11, inside)
+        add_facet(mut m, p00, p11, p01, inside)
+        add_facet(mut m, p00, p01, kit.vec3(x, y0, z), inside)
+        add_facet(mut m, p10, p11, kit.vec3(x, y1, z), inside)
+    }
+}
+
+/// A faceted tube along z, between z0 and z1.
+fn add_z_tube(mut m: kit.Mesh, sides: u32, r0: f32, r1: f32, z0: f32, z1: f32, x: f32, y: f32) {
+    let inside = kit.vec3(x, y, (z0 + z1) * 0.5)
+    for i in 0..sides {
+        let a0 = i.to_f32() * std.f32.TAU / sides.to_f32()
+        let a1 = (i + 1).to_f32() * std.f32.TAU / sides.to_f32()
+        let p00 = kit.vec3(x + r0 * a0.cos(), y + r0 * a0.sin(), z0)
+        let p01 = kit.vec3(x + r0 * a1.cos(), y + r0 * a1.sin(), z0)
+        let p10 = kit.vec3(x + r1 * a0.cos(), y + r1 * a1.sin(), z1)
+        let p11 = kit.vec3(x + r1 * a1.cos(), y + r1 * a1.sin(), z1)
+        add_facet(mut m, p00, p10, p11, inside)
+        add_facet(mut m, p00, p11, p01, inside)
+        add_facet(mut m, p00, p01, kit.vec3(x, y, z0), inside)
+        add_facet(mut m, p10, p11, kit.vec3(x, y, z1), inside)
+    }
+}
+
+// ---------- columns and stone ----------
+
+fn flute_radius(a: f32, y: f32, flutes: u32) -> f32 {
+    let groove = (0.5 + 0.5 * (a * flutes.to_f32()).cos()).pow(1.7)
+    let shaft = 1.0 - 0.14 * y + 0.03 * (std.f32.PI * y).sin()
+    shaft * (1.0 - 0.09 * groove)
+}
+
+/// A fluted column shaft with real grooves: the radius dips into each flute and swells in between.
+fn column_mesh(flutes: u32, segs: u32, rows: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let around = flutes * segs
+    let da = std.f32.TAU / around.to_f32()
+    for r in 0..=rows {
+        let y = r.to_f32() / rows.to_f32()
+        for i in 0..around {
+            let a = i.to_f32() * da
+            let (y0, y1) = ((y - 0.02).clamp(0.0, 1.0), (y + 0.02).clamp(0.0, 1.0))
+            let up_v = ring_at(flute_radius(a, y1, flutes), y1, a).minus(ring_at(flute_radius(a, y0, flutes), y0, a))
+            let round_v = ring_at(flute_radius(a + da, y, flutes), y, a + da).minus(ring_at(flute_radius(a - da, y, flutes), y, a - da))
+            let normal = up_v.cross(round_v).unit_or(ring_at(1.0, 0.0, a))
+            let _ = m.corner(ring_at(flute_radius(a, y, flutes), y, a), normal)
+        }
+    }
+    for r in 0..rows {
+        for i in 0..around {
+            let (a, b) = (r * around + i, r * around + (i + 1) % around)
+            let (c, d) = (a + around, b + around)
+            m.join(a, c, d)
+            m.join(a, d, b)
+        }
+    }
+    m
+}
+
+/// A gilded capital: a flared bell under a broad abacus.
+fn capital_mesh(sides: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    lathe(mut m, sides, [[0.80, 0.0], [0.88, 0.06], [0.92, 0.16], [1.05, 0.45], [1.22, 0.68], [1.30, 0.74], [1.42, 0.78], [1.46, 0.88], [1.46, 0.97], [1.38, 1.0], [0.0, 1.0]])
+    m
+}
+
+/// A stepped round base.
+fn base_mesh(sides: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    lathe(mut m, sides, [[0.0, 0.0], [1.50, 0.0], [1.50, 0.22], [1.42, 0.30], [1.34, 0.32], [1.28, 0.42], [1.14, 0.56], [1.04, 0.72], [1.0, 0.84], [1.0, 1.0], [0.0, 1.0]])
+    m
+}
+
+/// The rock under a floating island: a faceted bowl that narrows to a point.
+fn under_mesh(sides: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    facets(mut m, sides, [[1.0, 0.0], [0.90, -0.16], [0.68, -0.40], [0.42, -0.66], [0.17, -0.87], [0.0, -1.0]], kit.vec3(0.0, -0.4, 0.0))
+    m
+}
+
+// ---------- gems and light ----------
+
+fn icosa_verts() -> [kit.Vec3; 12] {
+    let g = 1.618034f32
+    [
+        kit.vec3(-1.0, g, 0.0), kit.vec3(1.0, g, 0.0), kit.vec3(-1.0, -g, 0.0), kit.vec3(1.0, -g, 0.0),
+        kit.vec3(0.0, -1.0, g), kit.vec3(0.0, 1.0, g), kit.vec3(0.0, -1.0, -g), kit.vec3(0.0, 1.0, -g),
+        kit.vec3(g, 0.0, -1.0), kit.vec3(g, 0.0, 1.0), kit.vec3(-g, 0.0, -1.0), kit.vec3(-g, 0.0, 1.0),
+    ]
+}
+
+fn icosa_faces() -> [[u32; 3]; 20] {
+    [
+        [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+        [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+        [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+        [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ]
+}
+
+/// A faceted gem: an icosahedron, each face split `sub` times and pushed out to the unit sphere.
+fn orb_mesh(sub: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let v = icosa_verts()
+    let tris: Vec<[kit.Vec3; 3]> = []
+    for f in icosa_faces() { tris.push([v[f[0].to_u64()].unit(), v[f[1].to_u64()].unit(), v[f[2].to_u64()].unit()]) }
+    for _ in 0..sub {
+        let next: Vec<[kit.Vec3; 3]> = []
+        for t in tris {
+            let ab = t[0].plus(t[1]).unit()
+            let bc = t[1].plus(t[2]).unit()
+            let ca = t[2].plus(t[0]).unit()
+            next.push([t[0], ab, ca])
+            next.push([t[1], bc, ab])
+            next.push([t[2], ca, bc])
+            next.push([ab, bc, ca])
+        }
+        tris = next
+    }
+    for t in tris { add_facet(mut m, t[0], t[1], t[2], kit.Vec3 {}) }
+    m
+}
+
+/// A twisted crystal shard: a five-sided bipyramid.
+fn shard_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let sides = 5u32
+    let (top, bottom) = (kit.vec3(0.0, 0.55, 0.0), kit.vec3(0.0, -0.55, 0.0))
+    let inside = kit.Vec3 {}
+    let ring: Vec<kit.Vec3> = []
+    for i in 0..sides {
+        let a = i.to_f32() * std.f32.TAU / sides.to_f32()
+        let y = if i % 2 == 0 { 0.07 } else { -0.05 }
+        ring.push(kit.vec3(0.22 * a.cos(), y, 0.22 * a.sin()))
+    }
+    for i in 0..sides {
+        let (p, q) = (ring[i.to_u64()], ring[((i + 1) % sides).to_u64()])
+        add_facet(mut m, p, q, top, inside)
+        add_facet(mut m, q, p, bottom, inside)
+    }
+    m
+}
+
+fn torus_at(a: f32, b: f32, tube: f32) -> kit.Vec3 {
+    let wide = 1.0 + tube * b.cos()
+    kit.vec3(wide * a.cos(), tube * b.sin(), wide * a.sin())
+}
+
+/// A thin golden ring in the flat, radius 1.
+fn halo_mesh(around: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let sides = 6u32
+    let tube = 0.022f32
+    for i in 0..around {
+        let a0 = i.to_f32() * std.f32.TAU / around.to_f32()
+        let a1 = (i + 1).to_f32() * std.f32.TAU / around.to_f32()
+        let inside = kit.vec3(((a0 + a1) * 0.5).cos(), 0.0, ((a0 + a1) * 0.5).sin())
+        for k in 0..sides {
+            let b0 = k.to_f32() * std.f32.TAU / sides.to_f32()
+            let b1 = (k + 1).to_f32() * std.f32.TAU / sides.to_f32()
+            add_facet(mut m, torus_at(a0, b0, tube), torus_at(a1, b0, tube), torus_at(a1, b1, tube), inside)
+            add_facet(mut m, torus_at(a0, b0, tube), torus_at(a1, b1, tube), torus_at(a0, b1, tube), inside)
+        }
+    }
+    m
+}
+
+// ---------- the floor ----------
+
+fn disc_mesh(segments: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    for i in 0..segments {
+        let a0 = i.to_f32() * std.f32.TAU / segments.to_f32()
+        let a1 = (i + 1).to_f32() * std.f32.TAU / segments.to_f32()
+        m.triangle(kit.Vec3 {}, kit.vec3(a1.cos(), 0.0, a1.sin()), kit.vec3(a0.cos(), 0.0, a0.sin()))
+    }
+    m
+}
+
+/// A flat annulus, facing up, from `a0` to `a1` in `steps` pieces.
+fn add_annulus(mut m: kit.Mesh, r_in: f32, r_out: f32, a0: f32, a1: f32, steps: u32) {
+    for i in 0..steps {
+        let (t0, t1) = (a0 + (a1 - a0) * i.to_f32() / steps.to_f32(), a0 + (a1 - a0) * (i + 1).to_f32() / steps.to_f32())
+        let (i0, i1) = (kit.vec3(r_in * t0.cos(), 0.0, r_in * t0.sin()), kit.vec3(r_in * t1.cos(), 0.0, r_in * t1.sin()))
+        let (o0, o1) = (kit.vec3(r_out * t0.cos(), 0.0, r_out * t0.sin()), kit.vec3(r_out * t1.cos(), 0.0, r_out * t1.sin()))
+        m.quad(i0, i1, o1, o0)
+    }
+}
+
+fn ring_mesh(segments: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    add_annulus(mut m, 0.955, 1.0, 0.0, std.f32.TAU, segments)
+    m
+}
+
+/// Half of the hazard band: 24 stripes round the ring, one mesh for the even ones and one for the odd ones.
+fn hazard_mesh(which: u32, steps: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let gap = 0.022f32
+    for j in 0..24u32 {
+        if j % 2 != which { continue }
+        let a0 = j.to_f32() * std.f32.TAU / 24.0 + gap
+        let a1 = (j + 1).to_f32() * std.f32.TAU / 24.0 - gap
+        let r = 0.80f32
+        for i in 0..steps {
+            let (t0, t1) = (a0 + (a1 - a0) * i.to_f32() / steps.to_f32(), a0 + (a1 - a0) * (i + 1).to_f32() / steps.to_f32())
+            let (i0, i1) = (kit.vec3(r * t0.cos(), 0.0, r * t0.sin()), kit.vec3(r * t1.cos(), 0.0, r * t1.sin()))
+            let (o0, o1) = (kit.vec3(t0.cos(), 0.0, t0.sin()), kit.vec3(t1.cos(), 0.0, t1.sin()))
+            m.quad(i0, i1, o1, o0)
+        }
+    }
+    m
+}
+
+/// Eight thin spokes running out to the rim.
+fn spoke_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    for j in 0..8u32 {
+        let a = j.to_f32() * std.f32.TAU / 8.0 + 0.3927
+        let u = kit.vec3(a.cos(), 0.0, a.sin())
+        let v = kit.vec3(-a.sin(), 0.0, a.cos())
+        let (r0, r1, w) = (0.30f32, 0.985f32, 0.0042f32)
+        let a0 = u.times(r0).plus(v.times(w))
+        let b0 = u.times(r1).plus(v.times(w))
+        let c0 = u.times(r1).minus(v.times(w))
+        let d0 = u.times(r0).minus(v.times(w))
+        m.quad(a0, b0, c0, d0)
+    }
+    m
+}
+
+// ---------- the rail rifle ----------
+
+/// Ivory body of the rail rifle: barrel shroud, receiver, stock, scope and grips. Points to -z.
+fn gun_body_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    add_z_tube(mut m, 8, 0.098, 0.078, -0.94, -0.20, 0.0, 0.075)
+    add_block(mut m, kit.vec3(0.0, 0.06, 0.02), kit.vec3(0.085, 0.105, 0.22))
+    add_block(mut m, kit.vec3(0.0, 0.075, 0.365), kit.vec3(0.055, 0.072, 0.15))
+    add_block(mut m, kit.vec3(0.0, 0.168, 0.34), kit.vec3(0.046, 0.032, 0.12))
+    add_y_tube(mut m, 8, 0.05, 0.06, -0.17, -0.02, 0.0, 0.115)
+    add_y_tube(mut m, 8, 0.05, 0.042, -0.11, -0.01, 0.0, -0.52)
+    add_z_tube(mut m, 10, 0.046, 0.046, -0.07, 0.20, 0.0, 0.205)
+    add_block(mut m, kit.vec3(0.0, 0.15, -0.02), kit.vec3(0.022, 0.03, 0.035))
+    add_block(mut m, kit.vec3(0.0, 0.15, 0.15), kit.vec3(0.022, 0.03, 0.035))
+    m
+}
+
+/// Gold parts: twin muzzle forks, barrel collars, scope rings, side cell and butt plate.
+fn gun_gold_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    for s in [-1.0f32, 1.0] {
+        add_z_tube(mut m, 4, 0.010, 0.030, -1.36, -0.92, s * 0.064, 0.142)
+    }
+    add_z_tube(mut m, 8, 0.108, 0.108, -0.68, -0.61, 0.0, 0.075)
+    add_z_tube(mut m, 8, 0.105, 0.105, -0.36, -0.29, 0.0, 0.075)
+    add_z_tube(mut m, 10, 0.058, 0.058, 0.165, 0.225, 0.0, 0.205)
+    add_z_tube(mut m, 10, 0.058, 0.058, -0.095, -0.035, 0.0, 0.205)
+    add_y_tube(mut m, 6, 0.04, 0.04, -0.04, 0.17, 0.108, 0.0)
+    add_block(mut m, kit.vec3(0.0, 0.075, 0.53), kit.vec3(0.066, 0.084, 0.024))
+    m
+}
+
+/// Glowing parts: the rail needle between the forks, barrel strips, scope lens and cell cap.
+fn gun_core_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    add_z_tube(mut m, 6, 0.006, 0.022, -1.40, -0.92, 0.0, 0.142)
+    for s in [-1.0f32, 1.0] {
+        add_block(mut m, kit.vec3(s * 0.094, 0.075, -0.565), kit.vec3(0.012, 0.017, 0.25))
+    }
+    add_z_tube(mut m, 10, 0.034, 0.034, -0.086, -0.076, 0.0, 0.205)
+    add_y_tube(mut m, 6, 0.03, 0.03, 0.17, 0.19, 0.108, 0.0)
+    m
+}
+
+// ---------- the ranger ----------
+
+fn torso_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    facets(mut m, 12, [[0.0, -0.50], [0.20, -0.50], [0.215, -0.40], [0.26, -0.22], [0.30, -0.10], [0.22, -0.02], [0.0, -0.02]], kit.vec3(0.0, -0.26, 0.0))
+    m
+}
+
+fn limb_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    facets(mut m, 8, [[0.0, -0.5], [0.42, -0.5], [0.5, -0.38], [0.5, 0.38], [0.42, 0.5], [0.0, 0.5]], kit.Vec3 {})
+    m
+}
+
+/// The jet pack, built in the ranger's own frame (origin at the eye, back is +z).
+fn pack_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    add_block(mut m, kit.vec3(0.0, -0.20, 0.30), kit.vec3(0.20, 0.19, 0.085))
+    add_block(mut m, kit.vec3(0.0, -0.01, 0.28), kit.vec3(0.11, 0.035, 0.06))
+    add_block(mut m, kit.vec3(0.0, -0.405, 0.30), kit.vec3(0.17, 0.035, 0.075))
+    for s in [-1.0f32, 1.0] {
+        add_y_tube(mut m, 8, 0.062, 0.062, -0.38, -0.03, s * 0.205, 0.30)
+    }
+    m
+}
+
+/// A jet boot: sole, toe, heel and shaft. Bottom at y = -1, toe to -z.
+fn boot_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    add_block(mut m, kit.vec3(0.0, -0.92, -0.30), kit.vec3(0.5, 0.08, 0.75))
+    add_block(mut m, kit.vec3(0.0, -0.66, -0.52), kit.vec3(0.46, 0.20, 0.45))
+    add_block(mut m, kit.vec3(0.0, -0.60, 0.10), kit.vec3(0.46, 0.26, 0.35))
+    add_y_tube(mut m, 8, 0.48, 0.42, -0.34, 0.0, 0.0, 0.05)
+    m
+}
+
+/// A flared nozzle bell, top at y = 0 and mouth at y = 1.
+fn nozzle_mesh() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    facets(mut m, 10, [[0.0, 0.0], [0.58, 0.0], [0.68, 0.32], [1.0, 0.9], [0.96, 1.0], [0.0, 1.0]], kit.vec3(0.0, 0.45, 0.0))
+    m
+}

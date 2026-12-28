@@ -1,0 +1,194 @@
+# Written by orc play --auto
+seed 1
+level medium
+hold boost 1
+hold fire 1 look 0 -0.621899
+wait 1 look -1.417931 2.180051
+wait 1 look -1.175465 1.810902
+wait 1 look -0.97446 1.506698
+wait 1 look -0.807827 1.256332
+wait 1 look -0.669689 1.050599
+wait 1 look -0.555172 0.881864
+wait 1 look -0.460238 0.743802
+wait 1 look -0.381537 0.631166
+wait 1 look -0.316294 0.539607
+wait 1 look -0.262208 0.465521
+wait 1 look -0.217371 0.405919
+wait 1 look -0.1802 0.358324
+hold fire 1 look -0.149386 0.32068
+wait 1 look -5.162423 -1.504094
+wait 1 look -3.200702 -0.898815
+wait 1 look -1.984436 -0.521297
+wait 1 look -1.645098 -0.393942
+wait 1 look -1.363785 -0.286121
+wait 1 look -1.130578 -0.194494
+wait 1 look -0.93725 -0.116294
+wait 1 look -0.776979 -0.049225
+wait 1 look -0.644116 0.008615
+wait 1 look -0.533972 0.058801
+wait 1 look -0.442663 0.102641
+wait 1 look -0.366967 0.141218
+hold fire 1 look -0.304215 0.175431
+wait 1 look -1.264134 3.680816
+wait 1 look -0.783764 2.332946
+wait 1 look -0.64974 1.986614
+wait 1 look -0.538634 1.70126
+wait 1 look -0.446528 1.466452
+wait 1 look -0.370172 1.273539
+hold boost 1 look -0.306872 1.115348
+wait 1 look -0.254397 0.783927
+wait 1 look -0.210894 0.51059
+wait 1 look -0.174832 0.28543
+wait 1 look -0.144936 0.100232
+wait 1 look -0.120152 -0.051813
+hold fire 1 look -0.099606 -0.176354
+wait 1 look -1.772969 3.661661
+wait 1 look -1.099241 2.143871
+wait 1 look -0.911271 1.652157
+wait 1 look -0.755444 1.245802
+wait 1 look -0.626263 0.910236
+wait 1 look -0.519171 0.63338
+wait 1 look -0.430393 0.405221
+wait 1 look -0.356796 0.217457
+wait 1 look -0.295784 0.063205
+wait 1 look -0.245205 -0.06324
+wait 1 look -0.203275 -0.166612
+wait 1 look -0.168515 -0.250832
+hold fire 1 look -0.139698 -0.319153
+wait 1 look 2.271858 0.734347
+wait 1 look 1.883368 0.460572
+wait 1 look 1.561322 0.235487
+wait 1 look 1.294331 0.05081
+wait 1 look 1.072999 -0.100327
+wait 1 look 0.88952 -0.223615
+wait 1 look 0.737415 -0.323779
+wait 1 look 0.611317 -0.404731
+wait 1 look 0.506781 -0.46972
+wait 1 look 0.420113 -0.521438
+wait 1 look 0.348281 -0.562119
+wait 1 look 0.28872 -0.593616
+hold fire 1 look 0.239354 -0.617465
+wait 1 look -2.26613 3.390806
+wait 1 look -1.405 2.011194
+wait 1 look -1.164745 1.577854
+wait 1 look -0.965573 1.220324
+wait 1 look -0.800461 0.925659
+wait 1 look -0.663582 0.683138
+wait 1 look -0.55011 0.483863
+wait 1 look -0.456041 0.320461
+wait 1 look -0.378057 0.186821
+wait 1 look -0.313409 0.077875
+wait 1 look -0.259816 -0.010582
+wait 1 look -0.215388 -0.082032
+hold fire 1 look -0.178556 -0.139365
+wait 1 look 6.302536 0.747095
+wait 1 look 5.680803 0.411862
+wait 1 look 3.522097 0.20552
+wait 1 look 2.183695 0.079101
+wait 1 look 1.81029 0.018778
+wait 1 look 1.500733 -0.029696
+wait 1 look 1.244103 -0.068339
+wait 1 look 1.031357 -0.098821
+wait 1 look 0.855 -0.12253
+wait 1 look 0.708792 -0.140614
+wait 1 look 0.587594 -0.15403
+wait 1 look 0.487108 -0.163565
+hold fire 1 look 0.403814 -0.169878
+wait 1 look 1.346707 -3.58591
+wait 1 look 0.834953 -2.260591
+wait 1 look 0.692181 -1.909408
+wait 1 look 0.573817 -1.616324
+wait 1 look 0.475698 -1.371399
+wait 1 look 0.394346 -1.166392
+wait 1 look 0.326915 -0.994474
+wait 1 look 0.271009 -0.849984
+wait 1 look 0.224674 -0.728225
+wait 1 look 0.186251 -0.62531
+wait 1 look 0.154399 -0.538012
+wait 1 look 0.127998 -0.463659
+hold fire 1 look 0.106113 -0.400033
+wait 1 look 4.980471 3.040319
+wait 1 look 3.087885 1.873264
+wait 1 look 1.914493 1.151689
+wait 1 look 1.58711 0.947017
+wait 1 look 1.315717 0.779348
+wait 1 look 1.090731 0.642354
+wait 1 look 0.904221 0.530793
+wait 1 look 0.749593 0.440315
+wait 1 look 0.621418 0.367312
+wait 1 look 0.515149 0.308801
+wait 1 look 0.427059 0.262297
+wait 1 look 0.354033 0.22575
+hold fire 1 look 0.293496 0.197454
+wait 1 look 0.793436 -4.979331
+wait 1 look 0.491935 -3.075042
+wait 1 look 0.304999 -1.892687
+wait 1 look 0.25284 -1.553502
+wait 1 look 0.20961 -1.270623
+wait 1 look 0.173762 -1.034422
+wait 1 look 0.144049 -0.83692
+wait 1 look 0.119423 -0.671499
+wait 1 look 0.099002 -0.532678
+wait 1 look 0.082069 -0.415907
+wait 1 look 0.068033 -0.317421
+wait 1 look 0.056405 -0.234093
+hold fire 1 look 0.04676 -0.163334
+wait 1 look -2.399152 -3.325556
+wait 1 look -1.487474 -2.014958
+wait 1 look -1.233116 -1.621193
+wait 1 look -1.022253 -1.292441
+wait 1 look -0.847448 -1.017587
+wait 1 look -0.702534 -0.787417
+wait 1 look -0.582401 -0.594292
+wait 1 look -0.48281 -0.431879
+wait 1 look -0.40025 -0.29493
+wait 1 look -0.331807 -0.179092
+wait 1 look -0.275068 -0.080761
+wait 1 look -0.228032 0.003056
+hold fire 1 look -0.189038 0.074835
+wait 1 look 3.843842 -1.837949
+wait 1 look 2.383183 -1.080407
+wait 1 look 1.975663 -0.834744
+wait 1 look 1.637826 -0.629298
+wait 1 look 1.357754 -0.457191
+wait 1 look 1.125583 -0.312724
+wait 1 look 0.933103 -0.191171
+wait 1 look 0.773544 -0.088615
+wait 1 look 0.641268 -0.001808
+wait 1 look 0.531615 0.071941
+wait 1 look 0.440701 0.134864
+wait 1 look 0.365349 0.18881
+hold fire 1 look 0.302871 0.235313
+wait 1 look -1.289271 -2.041362
+wait 1 look -1.068806 -1.596027
+wait 1 look -0.88604 -1.224681
+wait 1 look -0.734528 -0.91467
+wait 1 look -0.608924 -0.655508
+wait 1 look -0.504797 -0.438498
+wait 1 look -0.418477 -0.256432
+wait 1 look -0.346918 -0.103337
+wait 1 look -0.287595 0.025741
+wait 1 look -0.238416 0.134906
+wait 1 look -0.197646 0.22756
+wait 1 look -0.163849 0.306523
+hold fire 1 look -0.135831 0.374133
+wait 1 look 5.090011 6.302536
+wait 1 look 3.155803 4.345554
+wait 1 look 1.956602 2.83364
+wait 1 look 1.213092 1.898067
+hold boost 1 look 1.005652 1.716487
+wait 1 look 0.833686 1.243735
+wait 1 look 0.691133 0.853307
+wait 1 look 0.572945 0.531175
+wait 1 look 0.474971 0.265709
+wait 1 look 0.393754 0.047267
+wait 1 look 0.326417 -0.132148
+wait 1 look 0.270604 -0.279164
+hold fire 1 look 0.224332 -0.399278
+expect state = won
+expect kills = 15
+expect left = 0
+expect hits = 15
+expect shots = 15
+expect sound.break >= 15
+wait 120

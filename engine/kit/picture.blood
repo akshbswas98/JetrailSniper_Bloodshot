@@ -1,0 +1,183 @@
+/// What one picture shows. A game fills it in `draw`, from nothing, every time; how it is painted isn't its business.
+///
+///     p.camera = g.eye.seen(p.between)
+///     p.sky = kit.rgb(0x87B5D8)
+///     p.box(kit.vec3(0.0, -0.5, 0.0), kit.vec3(20.0, 1.0, 20.0), kit.rgb(0x6B8E4E))
+///     p.ball(g.coin, 0.3, kit.rgb(0xFFCC00))
+///     p.add(kit.Thing { shape: .Own(0), at: g.ship, turn: g.turn, color: kit.rgb(0xC0C8D0) })
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Box
+    Ball
+    Cylinder
+    /// Seen from above only.
+    Plane
+    /// The game's own, built in code: its number in `meshes`.
+    Own(u32)
+    /// The game's own, from a .glb file: its number in `about`, in the order of `.model(..)`.
+    Model(u32)
+}
+
+/// What a thing is made of. The pattern is worked out from numbers, in metres, so it is as large on a small thing as on a
+/// big one. `color` stays its colour: a grey `Stone`, a brown `Wood`. `Plain` is paint.
+@derive(Copy, Eq, Show)
+pub enum Stuff { Plain, Stone, Brick, Tile, Wood, Metal, Rust, Sand, Earth, Grass, Snow, Cloth, Limestone, Leaves }
+/// Its number for a shader.
+pub fn Stuff.code(s: Stuff) -> u32 {
+    match s { .Plain => 0, .Stone => 1, .Brick => 2, .Tile => 3, .Wood => 4, .Metal => 5, .Rust => 6, .Sand => 7, .Earth => 8, .Grass => 9, .Snow => 10, .Cloth => 11, .Limestone => 12, .Leaves => 13 }
+}
+/// By a name that somebody gave a material, such as `oak_wood.002`. `Plain` if nothing in it tells.
+pub fn Stuff.from_name(name: str) -> Stuff {
+    let low = ""
+    for c in name.chars() { std.text.push_scalar(mut low, if c >= 65 && c <= 90 { c + 32 } else { c }) }
+    // the more special ones first: a rusty metal is rust, a stone tile is a tile
+    for (word, stuff) in [
+        ("rust", Stuff.Rust), ("brick", Stuff.Brick), ("tile", Stuff.Tile), ("wood", Stuff.Wood), ("plank", Stuff.Wood), ("bark", Stuff.Wood), ("timber", Stuff.Wood),
+        ("limestone", Stuff.Limestone), ("sandstone", Stuff.Limestone), ("stone", Stuff.Stone), ("rock", Stuff.Stone), ("marble", Stuff.Stone), ("concrete", Stuff.Stone), ("metal", Stuff.Metal), ("steel", Stuff.Metal), ("iron", Stuff.Metal), ("brass", Stuff.Metal), ("copper", Stuff.Metal),
+        ("sand", Stuff.Sand), ("earth", Stuff.Earth), ("soil", Stuff.Earth), ("dirt", Stuff.Earth), ("grass", Stuff.Grass), ("moss", Stuff.Grass), ("snow", Stuff.Snow), ("cloth", Stuff.Cloth), ("fabric", Stuff.Cloth), ("linen", Stuff.Cloth),
+        // a single leaf is smooth, only many together are this
+        ("leaves", Stuff.Leaves), ("foliage", Stuff.Leaves), ("hedge", Stuff.Leaves), ("shrub", Stuff.Leaves),
+    ] { if low.contains(word) { return stuff } }
+    .Plain
+}
+
+/// Something in the picture.
+@derive(Copy, Eq, Show)
+pub struct Thing {
+    pub shape: Shape
+    /// Its middle.
+    pub at: Vec3
+    /// Its whole size; for an own shape how much it is stretched.
+    pub size: Vec3 = Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+    pub turn: Turn = Turn {}
+    /// What it is painted with. A model is tinted by it.
+    pub color: Color = Color { r: 255, g: 255, b: 255 }
+    /// Light of its own, in its colour: 1 is as bright as white in the sun, from 3 on it spills over what is around it.
+    /// In a model it is for the glowing parts: 0 as they were made, 1 twice as bright, -1 off.
+    pub glow: f32 = 0.0
+    /// 0 a mirror, 1 chalk. A model brings its own, and `metal` too.
+    pub rough: f32 = 0.6
+    /// 1 for bare metal, 0 for everything else.
+    pub metal: f32 = 0.0
+    /// What it is made of. A model says that by the names of its materials.
+    pub stuff: Stuff = Stuff.Plain
+    /// Whether it throws a shadow. Not for flames, or for rocks far out in space.
+    pub casts: bool = true
+}
+
+/// A coloured light that reaches so many metres. It throws no shadow.
+@derive(Copy, Eq, Show)
+pub struct Lamp { pub at: Vec3, pub color: Color, pub reach: f32 = 6.0, pub bright: f32 = 1.0 }
+
+/// Water without an end, up to the horizon. What stands in it gets a shore.
+@derive(Copy, Eq, Show)
+pub struct Sea {
+    /// How high it stands, metres.
+    pub level: f32 = 0.0
+    /// Its colour where it is deep.
+    pub color: Color = Color { r: 18, g: 92, b: 112 }
+    /// 0 a mirror, 1 a fresh wind.
+    pub waves: f32 = 0.4
+    /// So many metres down one sees the ground.
+    pub clear: f32 = 2.0
+}
+
+/// Something that a figure holds, in the hand or on the head.
+pub struct Held {
+    /// Who holds it, as it stands in the picture.
+    pub by: Actor
+    pub joint: str
+    /// `at` in metres from the joint. Its axes are the figure's own: ahead is -z, its right +x, up +y. When held they turn with the joint from how it is at rest.
+    pub thing: Thing
+    /// It hangs down from the joint and doesn't turn with it.
+    pub hangs: bool = false
+}
+
+/// A lamp that goes with a figure's joint. Its place is by the figure's axes, upright, as for what hangs.
+pub struct Borne { pub by: Actor, pub joint: str, pub lamp: Lamp }
+
+pub struct Picture {
+    pub camera: Camera = Camera { at: Vec3 { x: 0.0, y: 5.0, z: 10.0 } }
+    /// How far the screen is from the last step but one (0) to the last (1). 1 in every tool.
+    pub between: f32 = 1.0
+    /// Where the light comes from, and its colour.
+    pub sun: Vec3 = Vec3 { x: 0.4, y: 0.8, z: 0.45 }
+    pub sun_color: Color = Color { r: 255, g: 238, b: 210 }
+    /// Straight up, and at the horizon. Both also light everything a little.
+    pub sky: Color = Color { r: 48, g: 108, b: 188 }
+    pub horizon: Color = Color { r: 184, g: 210, b: 226 }
+    /// How much of the light comes from everywhere, 0 to 1. Little in space, more on a cloudy day.
+    pub shade: f32 = 0.45
+    /// How many stars, 0 none to 1 many.
+    pub stars: f32 = 0.0
+    /// Water all round: `p.sea = .Some(kit.Sea { level: -1.0 })`.
+    pub sea: Option<Sea> = .None
+    /// How much of the sky clouds cover, 0 to 1. Where there are stars there are none.
+    pub clouds: f32 = 0.35
+    /// Coloured fog between the stars, 0 to 1.
+    pub nebula: f32 = 0.0
+    pub nebula_color: Color = Color { r: 120, g: 70, b: 190 }
+    /// Of the whole picture: 2 is twice as bright.
+    pub exposure: f32 = 1.0
+    /// How far bright things spill over what is around them. 0 not at all.
+    pub bloom: f32 = 1.0
+    /// Seconds of the game. The picture's own movements, such as sparks and clouds, go by it.
+    pub time: f32 = 0.0
+    /// So far one sees before everything has faded into the horizon, metres. Half as far, half the colour is left.
+    /// 0: for ever.
+    pub haze: f32 = 0.0
+    pub things: Vec<Thing>
+    /// Figures, what they hold, and the light that they carry.
+    pub actors: Vec<Actor>
+    pub held: Vec<Held>
+    pub borne: Vec<Borne>
+    pub lamps: Vec<Lamp>
+    pub sprites: Vec<Sprite>
+    pub words: Words
+}
+
+pub fn Picture.new() -> Picture { Picture { things: [], actors: [], held: [], borne: [], lamps: [], sprites: [], words: Words.new() } }
+/// The sixteen that count most for what the camera sees are used, twelve on the medium level and four on low.
+pub fn Picture.lamp(mut p: Picture, at: Vec3, color: Color, reach: f32, bright: f32) { p.lamps.push(Lamp { at, color, reach, bright }) }
+
+pub fn Picture.add(mut p: Picture, thing: Thing) { p.things.push(thing) }
+/// A figure, as it is between the last two steps. Its file has to be in the game's `figures`.
+pub fn Picture.actor(mut p: Picture, a: Actor) { p.actors.push(a.clone()) }
+/// Something in a figure's hand: `p.held(g.fox, "hand.R", kit.Thing { shape: .Model(0), at: kit.vec3(0.0, -0.1, 0.0) })`. Its `at` is in metres from
+/// the joint, its size its own, whatever units the figure's file has. It shows only once the figure's file is there.
+/// It turns as the hand does: for a sword or a hat. A lantern or a bucket hangs: `p.hangs`.
+pub fn Picture.held(mut p: Picture, by: Actor, joint: str, thing: Thing) { p.held.push(Held { by: by.clone(), joint: joint.clone(), thing }) }
+/// The same for a lantern or a bucket: it stays upright below the hand, however the arm swings, and turns only as the figure does. `p.held` is for a sword or a hat.
+pub fn Picture.hangs(mut p: Picture, by: Actor, joint: str, thing: Thing) { p.held.push(Held { by: by.clone(), joint: joint.clone(), thing, hangs: true }) }
+/// The light of a lantern in a hand, which only the picture knows the place of: `p.lamp_on(g.man, "hand.L", kit.Lamp { at: kit.vec3(0.0, -0.2, 0.0),
+/// color: kit.rgb(0xFFB040), reach: 6.0, bright: 1.0 })`. Its `at` is by the axes of `p.hangs`: 0.2 m further out from the body than the lantern, or the outer side of the arm stays dark.
+pub fn Picture.lamp_on(mut p: Picture, by: Actor, joint: str, lamp: Lamp) { p.borne.push(Borne { by: by.clone(), joint: joint.clone(), lamp }) }
+/// What the last thing is made of: `p.solid(wall, kit.rgb(0x9A8F80)) ; p.of(.Stone)`. Metal is shiny too.
+pub fn Picture.of(mut p: Picture, stuff: Stuff) {
+    if p.things.is_empty() { return }
+    let last = p.things.len() - 1
+    p.things[last].stuff = stuff
+    if stuff == .Metal || stuff == .Rust { p.things[last].metal = 1.0 ; p.things[last].rough = 0.38 }
+}
+pub fn Picture.box(mut p: Picture, middle: Vec3, size: Vec3, color: Color) { p.add(Thing { shape: .Box, at: middle, size, color }) }
+pub fn Picture.ball(mut p: Picture, middle: Vec3, radius: f32, color: Color) {
+    p.add(Thing { shape: .Ball, at: middle, size: vec3(radius * 2.0, radius * 2.0, radius * 2.0), color })
+}
+pub fn Picture.cylinder(mut p: Picture, middle: Vec3, radius: f32, height: f32, color: Color) {
+    p.add(Thing { shape: .Cylinder, at: middle, size: vec3(radius * 2.0, height, radius * 2.0), color })
+}
+/// Flat ground, `wide` (x) by `deep` (z).
+pub fn Picture.plane(mut p: Picture, middle: Vec3, wide: f32, deep: f32, color: Color) {
+    p.add(Thing { shape: .Plane, at: middle, size: vec3(wide, 1.0, deep), color })
+}
+/// A solid as it is for collisions: what one sees is what one bumps into.
+pub fn Picture.solid(mut p: Picture, s: Solid, color: Color) {
+    let (shape, size) = match s.form {
+        .Ball { radius } => (Shape.Ball, vec3(radius * 2.0, radius * 2.0, radius * 2.0))
+        .Block { half } => (Shape.Box, half.times(2.0))
+        .Cylinder { radius, half } => (Shape.Cylinder, vec3(radius * 2.0, half * 2.0, radius * 2.0))
+    }
+    p.add(Thing { shape, at: s.middle, size, turn: turn_about(UP, s.yaw), color })
+}

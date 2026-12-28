@@ -6,6 +6,12 @@ You hover in a sunlit sanctuary above a brilliant blue void. Snipe all 15 hoveri
 airborne chain. Every snipe refills your jet boost at once. If your boots touch the marked floor after
 takeoff, you are grounded.
 
+## Screenshots
+
+![Title screen](screenshots/menu.png)
+![In flight, six orbs shattered](screenshots/gameplay.png)
+![Win screen](screenshots/win.png)
+
 ## Play
 
 - **Online:** https://jetrail-sniper.pages.dev (once deployed to Cloudflare Pages, see below)

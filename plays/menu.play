@@ -1,0 +1,23 @@
+# The title waits quietly; the click that takes off must not also fire a wasted beam.
+seed 1
+expect state = menu
+expect shots = 0
+wait 1s
+expect state = menu
+expect kills = 0
+expect shots = 0
+tap fire
+expect state = playing
+expect shots = 0
+expect charge = 2
+expect sound.click >= 1
+expect sound.boost >= 1
+wait 15
+expect state = playing
+expect shots = 0
+expect boots > 3
+# R restarts straight into the run, not back through the title camera
+tap restart
+expect state = playing
+expect shots = 0
+expect charge = 2

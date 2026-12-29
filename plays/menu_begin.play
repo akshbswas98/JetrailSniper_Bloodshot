@@ -1,0 +1,10 @@
+# Enter (and the other begin keys) take off from the title as well as the mapped controls.
+seed 1
+wait 0.5s
+expect state = menu
+hold begin 1
+expect state = playing
+expect shots = 0
+wait 20
+expect state = playing
+expect charge = 2

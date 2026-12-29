@@ -1,5 +1,7 @@
 {
   "plays/lose.play": "712ae9dee2d14a1f57c756047547a7dcf3125b93344a964ea2e1e6aa06147be7",
+  "plays/menu.play": "6e6813aa51171e5a1d9ba8d43f56a8258e0a4828e7c21a6f5be4a9393bab6acc",
+  "plays/menu_begin.play": "354c48f60fcb7e888c080ad9e319f56d8e9a9082057e366e827adcc689fd5400",
   "plays/restart.play": "f7b722c2305830781d57bd86bba5a225f5060dc564c0e5bdd3751a3f5f85a0e4",
   "plays/win.play": "171fc04a44de04385dc8de0d4988e621f1a26de7276c42f5362401b2c917d88c"
 }

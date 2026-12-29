@@ -13,6 +13,12 @@ const BACK: u32 = 3
 const BOOST: u32 = 4
 const FIRE: u32 = 5
 const RESTART: u32 = 6
+const BEGIN: u32 = 7
+
+/// Steps the launch click is kept from firing a wasted rail beam.
+const START_COOLDOWN: u32 = 10
+/// The clock's first value, so the title can fade in over its first steps.
+const EPOCH: u32 = 1000
 
 // What the game is made of.
 const ORB_N: u32 = 15
@@ -57,7 +63,7 @@ pub struct Play {
     detail: u32
     state: kit.State = .Menu
     /// Steps since the page was opened. It keeps going through restarts and ends.
-    clock: u32 = 1000
+    clock: u32 = EPOCH
     began: u32 = 0
     ended: u32 = 0
     /// The eye, the air drift and the fall.
@@ -72,6 +78,11 @@ pub struct Play {
     kick: f32 = 0.0
     recoil: f32 = 0.0
     assisting: bool = false
+    /// Gentle mouse look on the title screen; only the menu camera uses it.
+    menu_look_x: f32 = 0.0
+    menu_look_y: f32 = 0.0
+    /// Whether this run began from the title, so the camera and panel glide away.
+    from_menu: bool = false
     /// When each orb was shattered, 0 while it still hovers.
     gone: [u32; 15] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     kills: u32 = 0
@@ -117,6 +128,7 @@ impl kit.Game for Play {
             .action("boost", ["Space"])
             .action("fire", ["Mouse0"])
             .action("restart", ["KeyR"])
+            .action("begin", ["Enter", "NumpadEnter", "ShiftLeft", "ShiftRight", "KeyE", "KeyQ", "KeyF"])
     }
 
     fn meshes(level: u32) -> Vec<kit.Mesh> { own_meshes(level) }
@@ -129,24 +141,26 @@ impl kit.Game for Play {
         g.recoil *= 0.82
         if g.kick < 0.002 { g.kick = 0.0 }
         if g.recoil < 0.002 { g.recoil = 0.0 }
-        // R is a new takeoff at any time; the clock and the best chain stay.
-        if i.pressed(RESTART) {
+        // R is a new takeoff at any time once airborne; the clock and the best chain stay.
+        if g.state != .Menu && i.pressed(RESTART) {
             let (keep_clock, keep_best) = (g.clock, g.best)
             g = fresh(g.seed, g.detail)
             g.clock = keep_clock
             g.best = keep_best
             g.state = .Playing
             g.began = g.clock
+            g.from_menu = false
             s.play(.Click, kit.How { loud: 0.8, pitch: 1.25 })
             return
         }
         if g.state == .Menu {
-            // any key or click takes off
-            if i.now.held != 0 {
-                g.state = .Playing
-                g.began = g.clock
-                s.play(.Click, kit.How { loud: 0.8 })
-                s.play(.Boost, kit.How { loud: 0.7 })
+            // the mouse gently turns the title view while it waits for a player
+            g.menu_look_x = ((g.menu_look_x + i.now.look_x * 0.25).clamp(-0.55, 0.55)) * 0.955
+            g.menu_look_y = ((g.menu_look_y + i.now.look_y * 0.18).clamp(-0.35, 0.35)) * 0.955
+            // any mapped key, click or scroll takes off
+            if i.now.held != 0 || i.now.wheel != 0.0 {
+                let clicked = i.holds(FIRE)
+                takeoff(mut g, mut s, clicked)
             }
             return
         }
@@ -283,6 +297,17 @@ fn playing(mut g: Play, i: kit.Input, mut s: kit.Sound) {
         s.play(.Hit, kit.How { loud: 0.85, pitch: 0.55 })
         s.play(.Lose, kit.How { loud: 0.9 })
     }
+}
+
+/// Leaving the title for a run: keep the title's view still for the glide and quiet the launch click.
+fn takeoff(mut g: Play, mut s: kit.Sound, clicked: bool) {
+    g.state = .Playing
+    g.began = g.clock
+    g.from_menu = true
+    // the click that took off must not also fire a wasted beam; other keys leave the rail ready
+    g.cooldown = if clicked { START_COOLDOWN } else { 0 }
+    s.play(.Click, kit.How { loud: 0.8 })
+    s.play(.Boost, kit.How { loud: 0.7 })
 }
 
 /// The run is over, won or lost: the state, and the moment that the camera and the end panel count from.

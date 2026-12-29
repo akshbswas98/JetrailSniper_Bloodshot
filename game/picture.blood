@@ -22,9 +22,11 @@ fn passed(now: u32, then: u32, between: f32) -> f32 { (now - then).to_f32() - 1.
 // ---------- cameras ----------
 
 /// The title view: drifting slowly beside the hovering ranger, the scene in the right half.
-fn menu_cam(t: f32) -> kit.Camera {
-    let from = kit.vec3(-10.6 + 1.8 * (t * 0.07).sin(), 7.1 + 0.8 * (t * 0.11).sin(), 21.5)
-    kit.camera_beside(from, kit.vec3(2.6, 7.9, 6.2), 50.0, 0.5)
+/// `look_x` and `look_y` are the small, damped parallax of the mouse over the title.
+fn menu_cam(t: f32, look_x: f32, look_y: f32) -> kit.Camera {
+    let from = kit.vec3(-10.6 + 1.8 * (t * 0.07).sin() + 2.2 * look_x, 6.9 + 0.8 * (t * 0.11).sin() + 1.4 * look_y, 21.5 + 0.8 * look_x)
+    let to = kit.vec3(2.6 + 0.9 * look_x, 7.2 + 0.6 * look_y, 6.2)
+    kit.camera_beside(from, to, 50.0, 0.5)
 }
 
 /// The player's own eyes, with the small jolt of boosts and shots.
@@ -49,11 +51,15 @@ fn lose_cam(g: Play) -> kit.Camera {
 
 fn eye_of(g: Play, between: f32) -> kit.Camera {
     let t = (g.clock.to_f32() - 1.0 + between) * kit.STEP
+    let menu = menu_cam(t, g.menu_look_x, g.menu_look_y)
     match g.state {
-        .Menu => menu_cam(t),
+        .Menu => menu,
         .Playing => {
-            let k = soft(0.0, 0.45, passed(g.clock, g.began, between))
-            if k >= 1.0 { play_cam(g) } else { menu_cam(t).mix(play_cam(g), k) }
+            // only the first takeoff glides in from the title; R restarts straight into the run
+            if !g.from_menu { play_cam(g) } else {
+                let k = soft(0.0, 0.75, passed(g.clock, g.began, between))
+                if k >= 1.0 { play_cam(g) } else { menu.mix(play_cam(g), k) }
+            }
         }
         .Won => play_cam(g).mix(win_cam(g), soft(0.0, 0.9, passed(g.clock, g.ended, between))),
         .Lost => play_cam(g).mix(lose_cam(g), soft(0.0, 0.8, passed(g.clock, g.ended, between))),

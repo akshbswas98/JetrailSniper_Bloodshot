@@ -1,0 +1,206 @@
+// Plays the command stream of packages/render/commands.blood on the browser's WebGPU. It knows nothing about games. Each command is
+// little-endian 32-bit words: code, how many words follow, and those words; object numbers are the game's own, 0 is the
+// screen. A stream that makes no sense is refused with a reason and never guessed at.
+export const FORMATS = [null, 'rgba8unorm', 'rgba8unorm-srgb', 'rgba16float', 'depth32float', 'r8unorm', 'rg16float', 'r16float'];
+export const COMPARE = ['always', 'less', 'greater', 'greater-equal', 'equal'];
+export const SHAPES = ['float32x2', 'float32x3', 'float32x4', 'uint32', 'uint8x4', 'unorm16x4', 'snorm16x2'];
+export const NAMES = [, 'buffer', 'free', 'write_buffer', 'texture', , 'write_texture', 'sampler', 'shader', 'layout', 'group', 'pipeline', 'pass', 'use_pipeline', 'use_group', 'vertices', 'indices', 'draw', 'draw_indexed', 'end_pass', 'view', 'write_from_result', 'drop_result'];
+const LEAST = [, 3, 1, 3, 7, , 7, 5, 2, 1, 2, 13, 3, 1, 2, 3, 2, 4, 5, 0, 4, 8, 1];      // the fewest words after each code
+const IN_PASS = (op) => op >= 13 && op <= 19;
+
+export class StreamError extends Error {
+  constructor(what, fix = 'Look at the calls of `Commands` in the game\'s drawing code that lead to it.') { super(what); this.name = 'StreamError'; this.fix = fix; }
+}
+const bad = (what, fix) => { throw new StreamError(what, fix); };
+
+export class Host {
+  /** `canvas` may be missing: then everything is made and nothing shown. `onProblem({ kind, text, line?, near? })`. */
+  constructor(device, canvas, onProblem = () => {}) {
+    this.device = device;
+    this.canvas = canvas;
+    this.onProblem = onProblem;
+    this.screenFormat = navigator.gpu.getPreferredCanvasFormat();
+    this.context = canvas?.getContext('webgpu');
+    this.configure();
+    this.objects = new Map();
+    this.results = new Map();      // finished jobs that the game copies pictures from, by their number
+    this.looking = [];             // answers of the shader compiler that are still to come
+    device.addEventListener('uncapturederror', ({ error }) => onProblem({ kind: 'card', text: error.message }));
+  }
+  configure() {
+    this.context?.configure({ device: this.device, format: this.screenFormat, alphaMode: 'opaque' });
+  }
+  reset() {
+    for (const o of this.objects.values()) {
+      o.buffer?.destroy();
+      if (o.own) o.texture?.destroy();
+    }
+    this.objects.clear();
+    this.results.clear();
+    this.looking.length = 0;
+  }
+  keep(ticket, bytes) { this.results.set(ticket, bytes); }
+  get(id, kind) {
+    const o = this.objects.get(id);
+    if (!o) bad(`it uses the ${kind ?? 'object'} ${id}, and there is none`, 'Make it before it is used, in the same picture or an earlier one, and don\'t free it before.');
+    if (kind && o.kind !== kind) bad(`it uses object ${id} as a ${kind}, and it is a ${o.kind}`, 'Two things have got the same number, or a number went to the wrong place.');
+    return o;
+  }
+  put(id, o) {
+    if (!id || id >= 1 << 20) bad(`the object number ${id} is out of range`, 'Numbers go from 1 to 1048575; 0 is the screen.');
+    if (this.objects.has(id)) bad(`the object number ${id} is taken by a ${this.objects.get(id).kind}`, 'Free the old one first, or make it only once and not in every picture.');
+    this.objects.set(id, o);
+  }
+  format(code) { return code === 0 ? this.screenFormat : FORMATS[code] ?? bad(`there is no texture format ${code}`); }
+  layer(id, layer, mip = 0) {
+    const o = this.get(id, 'texture');
+    if (!o.texture || layer >= o.texture.depthOrArrayLayers || mip >= o.texture.mipLevelCount) bad(`texture ${id} has no layer ${layer} of size ${mip}`);
+    return o.texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: mip, mipLevelCount: 1 });
+  }
+  shader(id, code) {
+    const module = this.device.createShaderModule({ code });
+    this.put(id, { kind: 'shader', module, code });
+    this.looking.push(module.getCompilationInfo().then(({ messages }) => {
+      for (const m of messages) if (m.type === 'error') this.onProblem({ kind: 'shader', text: m.message, line: m.lineNum, near: code.split('\n')[m.lineNum - 1]?.trim() ?? '' });
+    }));
+  }
+  /** Plays one picture's commands and says what it drew. `stream` is four-byte aligned. */
+  run(stream) {
+    const { device } = this, drawn = { passes: 0, draws: 0, instances: 0, triangles: 0 };
+    if (this.canvas && (this.canvas.width === 0 || this.canvas.height === 0)) return drawn;
+    const w = new Uint32Array(stream.buffer, stream.byteOffset, stream.length >> 2), f = new Float32Array(stream.buffer, stream.byteOffset, stream.length >> 2);
+    const encoder = device.createCommandEncoder();
+    let pass = null, screen = null, op = 0;
+    const count = (vertices, instances) => { drawn.draws += 1; drawn.instances += instances; drawn.triangles += Math.floor(vertices / 3) * instances; };
+    try {
+      for (let p = 0; p < w.length;) {
+        op = w[p];
+        const n = w[p + 1], a = p + 2, id = w[a];
+        if (!NAMES[op]) bad(`there is no command ${op}`, 'The game and this orc are of different versions, or bytes were written past the end of a command.');
+        if (!(n >= LEAST[op]) || a + n > w.length) bad('it is cut off');
+        if (IN_PASS(op) !== !!pass) bad(pass ? 'it stands inside a pass' : 'it stands outside a pass', pass ? 'Make and write things before `pass`, or after `end_pass`.' : 'Draw between `pass` and `end_pass`.');
+        p = a + n;
+        const payload = (at) => { if (w[at] > (a + n - at - 1) * 4) bad('its bytes are cut off'); return stream.subarray((at + 1) * 4, (at + 1) * 4 + w[at]); };
+        switch (op) {
+          case 1: this.put(id, { kind: 'buffer', buffer: device.createBuffer({ size: w[a + 1], usage: w[a + 2] | GPUBufferUsage.COPY_DST }) }); break;
+          case 2: {
+            const o = this.get(id);
+            o.buffer?.destroy();
+            if (o.own) o.texture.destroy();
+            this.objects.delete(id);
+            break;
+          }
+          case 3: {
+            const data = payload(a + 2), { buffer } = this.get(id, 'buffer');
+            if (w[a + 1] + data.length > buffer.size) bad(`it writes ${data.length} bytes at ${w[a + 1]} into buffer ${id}, which has ${buffer.size}`, 'Make the buffer bigger, or write less.');
+            // Whole words, with the zeros that the command was filled up with.
+            device.queue.writeBuffer(buffer, w[a + 1], stream, (a + 3) * 4, (data.length + 3) & ~3);
+            break;
+          }
+          case 4: {
+            const [, width, height, layers, mips, format, usage] = w.subarray(a, a + 7);
+            if (!width || !height || !layers || !mips) bad(`texture ${id} is ${width} x ${height} with ${layers} layers and ${mips} sizes`, 'None of them may be 0.');
+            const texture = device.createTexture({ size: [width, height, layers], mipLevelCount: mips, format: this.format(format), usage: usage | GPUTextureUsage.COPY_DST });
+            this.put(id, { kind: 'texture', texture, own: true, view: texture.createView({ dimension: layers > 1 ? '2d-array' : '2d' }) });
+            break;
+          }
+          case 6: device.queue.writeTexture({ texture: this.get(id, 'texture').texture, mipLevel: w[a + 1], origin: [0, 0, w[a + 2]] }, payload(a + 6), { bytesPerRow: w[a + 5], rowsPerImage: w[a + 4] }, [w[a + 3], w[a + 4], 1]); break;
+          case 7: {
+            const filter = w[a + 1] ? 'linear' : 'nearest', wrap = w[a + 2] ? 'repeat' : 'clamp-to-edge';
+            this.put(id, { kind: 'sampler', sampler: device.createSampler({ magFilter: filter, minFilter: filter, mipmapFilter: filter, addressModeU: wrap, addressModeV: wrap, addressModeW: wrap, maxAnisotropy: w[a + 4] || 1, ...(w[a + 3] && { compare: COMPARE[w[a + 3] - 1] ?? bad(`there is no comparison ${w[a + 3] - 1}`) }) }) });
+            break;
+          }
+          case 8: this.shader(id, new TextDecoder().decode(payload(a + 1))); break;
+          case 9: {
+            const entries = Array.from(w.subarray(a + 1, p), (k, binding) => ({
+              binding,
+              visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+              ...(k < 2 ? { buffer: { type: k ? 'read-only-storage' : 'uniform' } }
+                : k < 6 ? { texture: { sampleType: k & 1 ? 'depth' : 'float', viewDimension: k > 3 ? '2d-array' : '2d' } }
+                : k < 8 ? { sampler: { type: k === 6 ? 'filtering' : 'comparison' } } : bad(`there is no binding of kind ${k}`)),
+            }));
+            this.put(id, { kind: 'layout', layout: device.createBindGroupLayout({ entries }) });
+            break;
+          }
+          case 10: {
+            if (n % 2) bad('half a binding');
+            const entries = Array.from({ length: (n - 2) / 2 }, (_, binding) => {
+              const k = w[a + 2 + 2 * binding], what = w[a + 3 + 2 * binding];
+              return { binding, resource: k < 2 ? { buffer: this.get(what, 'buffer').buffer } : k < 6 ? this.get(what, 'texture').view : this.get(what, 'sampler').sampler };
+            });
+            this.put(id, { kind: 'group', group: device.createBindGroup({ layout: this.get(w[a + 1], 'layout').layout, entries }) });
+            break;
+          }
+          case 11: this.put(id, { kind: 'pipeline', pipeline: this.pipeline(w.subarray(a + 1, p)) }); break;
+          case 12: {
+            let q = a + 2;
+            if (n < 3 + id * 8 || (w[q + id * 8] && n < 7 + id * 8)) bad('it is cut off');
+            const colorAttachments = [];
+            for (let i = 0; i < id; i++, q += 8) {
+              if (!w[q] && !this.context) bad('there is no screen here');
+              colorAttachments.push({ view: w[q] ? this.layer(w[q], w[q + 1], w[q + 2]) : (screen ??= this.context.getCurrentTexture().createView()), loadOp: w[q + 3] ? 'clear' : 'load', storeOp: 'store', clearValue: [...f.subarray(q + 4, q + 8)] });
+            }
+            const depthStencilAttachment = !w[q] ? undefined : w[q] === 2 ? { view: this.layer(w[q + 1], w[q + 2]), depthReadOnly: true }
+              : { view: this.layer(w[q + 1], w[q + 2]), depthLoadOp: w[q + 3] ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: f[q + 4] };
+            pass = encoder.beginRenderPass({ colorAttachments, depthStencilAttachment });
+            drawn.passes += 1;
+            break;
+          }
+          case 13: pass.setPipeline(this.get(id, 'pipeline').pipeline); break;
+          case 14: pass.setBindGroup(id, this.get(w[a + 1], 'group').group); break;
+          case 15: pass.setVertexBuffer(id, this.get(w[a + 1], 'buffer').buffer, w[a + 2]); break;
+          case 16: pass.setIndexBuffer(this.get(id, 'buffer').buffer, 'uint32', w[a + 1]); break;
+          case 17: pass.draw(id, w[a + 1], w[a + 2], w[a + 3]); count(id, w[a + 1]); break;
+          case 18: pass.drawIndexed(id, w[a + 1], w[a + 2], w[a + 3] | 0, w[a + 4]); count(id, w[a + 1]); break;
+          case 19: pass.end(); pass = null; break;
+          case 20: {
+            const { texture } = this.get(w[a + 1], 'texture');
+            this.put(id, { kind: 'texture', view: this.layer(w[a + 1], w[a + 3], w[a + 2]), texture });
+            break;
+          }
+          case 21: {
+            const kept = this.results.get(w[a + 6]) ?? bad(`there is no job result ${w[a + 6]}`);
+            device.queue.writeTexture({ texture: this.get(id, 'texture').texture, mipLevel: w[a + 1], origin: [0, 0, w[a + 2]] }, kept, { offset: w[a + 7], bytesPerRow: w[a + 5], rowsPerImage: w[a + 4] }, [w[a + 3], w[a + 4], 1]);
+            break;
+          }
+          case 22: this.results.delete(id); break;
+        }
+      }
+      op = 0;
+      if (pass) bad('the last pass never ends', 'Call `end_pass`.');
+    } catch (e) {
+      if (e instanceof StreamError && op) e.message = `the drawing command ${NAMES[op] ?? op} can't be followed: ${e.message}`;
+      throw e;
+    }
+    device.queue.submit([encoder.finish()]);
+    return drawn;
+  }
+  pipeline(w) {
+    const [shader, depthOn, compare, depthWrite, bias, cull, clockwise, blend, fragment, layouts, targets, slots] = w;
+    let p = 12;
+    const bindGroupLayouts = Array.from({ length: layouts }, () => this.get(w[p++], 'layout').layout);
+    const mix = blend === 2 ? { srcFactor: 'one', dstFactor: 'one' } : { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' };
+    const colors = Array.from({ length: targets }, () => ({ format: this.format(w[p++]), ...(blend && { blend: { color: mix, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }) }));
+    const buffers = Array.from({ length: slots }, () => {
+      const [arrayStride, perInstance, count] = [w[p++], w[p++], w[p++]];
+      const attributes = Array.from({ length: count }, () => ({ shaderLocation: w[p++], offset: w[p++], format: SHAPES[w[p++]] ?? bad('there is no such vertex shape') }));
+      return { arrayStride, stepMode: perInstance ? 'instance' : 'vertex', attributes };
+    });
+    if (p !== w.length) bad('it is cut off');
+    const { module } = this.get(shader, 'shader');
+    return this.device.createRenderPipeline({
+      layout: this.device.createPipelineLayout({ bindGroupLayouts }),
+      vertex: { module, entryPoint: 'vs', buffers },
+      primitive: { topology: 'triangle-list', frontFace: clockwise ? 'cw' : 'ccw', cullMode: cull ? 'back' : 'none' },
+      ...(depthOn && { depthStencil: { format: 'depth32float', depthWriteEnabled: !!depthWrite, depthCompare: COMPARE[compare] ?? bad(`there is no comparison ${compare}`), depthBias: bias | 0, depthBiasSlopeScale: Math.sign(bias | 0) * 2 } }),
+      ...(fragment && { fragment: { module, entryPoint: 'fs', targets: colors } }),
+    });
+  }
+  /** When the card is done with everything and the shader compiler has said all it has to say. */
+  async done() {
+    try {
+      await Promise.all(this.looking.splice(0));
+      await this.device.queue.onSubmittedWorkDone();
+    } catch (e) { throw Object.assign(new Error(`the browser's graphics process stopped: ${e.message}`), { kind: 'card', fix: 'Run: orc doctor. If it passes, a shader or a very big buffer of the game brings the process down.' }); }
+  }
+}

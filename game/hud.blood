@@ -26,27 +26,32 @@ fn menu_words(mut w: kit.Words, g: Play, a: f32) {
     if a <= 0.01 { return }
     let (pearl, gold, call, ink) = (kit.rgb(PEARL), kit.rgb(HUD_GOLD), kit.rgb(HUD_CALL), kit.rgb(HUD_INK))
     let t = g.clock.to_f32() * kit.STEP
-    w.box(.Left, 6.0, -1.0, 90.0, 80.0, 3.0, ink.faded(0.76 * a))
-    w.box(.Left, 6.0, -39.5, 90.0, 0.7, 0.3, gold.faded(0.55 * a))
-    w.text(.Left, 12.5, -32.5, 11.0, gold.faded(a), "JETRAIL SNIPER")
-    w.box(.Left, 12.5, -25.0, 72.0, 0.5, 0.2, gold.faded(0.7 * a))
-    w.text(.Left, 12.5, -19.5, 4.4, pearl.faded(a), "Shatter all 15 magenta orbs")
-    w.text(.Left, 12.5, -14.5, 4.4, pearl.faded(a), "in one airborne chain.")
-    w.text(.Left, 12.5, -8.5, 4.4, pearl.faded(0.88 * a), "Every snipe refills your jet boost.")
-    w.text(.Left, 12.5, -3.5, 4.4, pearl.faded(0.88 * a), "Touch the floor and you are grounded.")
-    for (n, c) in [(0u32, "W"), (1, "A"), (2, "S"), (3, "D")] { key(mut w, 12.5 + n.to_f32() * 6.6, 5.0, 5.8, c, a) }
-    w.text(.Left, 40.0, 5.3, 4.4, pearl.faded(a), "Air drift")
-    key(mut w, 59.5, 5.0, 15.0, "Mouse", a)
-    w.text(.Left, 76.5, 5.3, 4.4, pearl.faded(a), "Aim")
-    key(mut w, 12.5, 12.0, 22.0, "Left Click", a)
-    w.text(.Left, 37.0, 12.3, 4.4, pearl.faded(a), "Fire beam")
-    key(mut w, 58.0, 12.0, 14.0, "Space", a)
-    w.text(.Left, 74.5, 12.3, 4.4, pearl.faded(a), "Boost up")
-    key(mut w, 12.5, 19.0, 5.8, "R", a)
-    w.text(.Left, 20.5, 19.3, 4.4, pearl.faded(a), "Restart the chain")
-    w.text(.Left, 12.5, 29.5, 5.0, call.faded(a * breathing(t)), "Press any key or click to take off")
-    w.box(.BottomLeft, 6.0, 2.2, 35.0, 5.8, 1.4, ink.faded(0.62 * a))
-    w.text(.BottomLeft, 9.0, 3.1, 3.8, pearl.faded(0.85 * a), "M: sound on or off")
+    w.box(.Left, 5.0, -1.0, 90.0, 82.0, 3.0, ink.faded(0.76 * a))
+    w.box(.Left, 5.0, -40.5, 90.0, 0.7, 0.3, gold.faded(0.55 * a))
+    w.text(.Left, 10.5, -33.5, 10.2, gold.faded(a), "JETRAIL SNIPER")
+    w.box(.Left, 10.5, -26.0, 74.0, 0.5, 0.2, gold.faded(0.7 * a))
+    w.text(.Left, 10.5, -20.5, 4.3, pearl.faded(a), "Shatter all 15 magenta orbs")
+    w.text(.Left, 10.5, -15.5, 4.3, pearl.faded(a), "in one airborne chain.")
+    w.text(.Left, 10.5, -9.5, 4.2, pearl.faded(0.88 * a), "Every snipe refills your jet boost.")
+    w.text(.Left, 10.5, -4.5, 4.2, pearl.faded(0.88 * a), "Touch the floor and you are grounded.")
+    for (n, c) in [(0u32, "W"), (1, "A"), (2, "S"), (3, "D")] { key(mut w, 10.5 + n.to_f32() * 6.4, 4.0, 5.6, c, a) }
+    w.text(.Left, 37.5, 4.3, 4.2, pearl.faded(a), "Air drift")
+    key(mut w, 57.5, 4.0, 14.5, "Mouse", a)
+    w.text(.Left, 74.0, 4.3, 4.2, pearl.faded(a), "Aim")
+    key(mut w, 10.5, 11.0, 21.0, "Left Click", a)
+    w.text(.Left, 34.0, 11.3, 4.2, pearl.faded(a), "Fire beam")
+    key(mut w, 56.5, 11.0, 14.0, "Space", a)
+    w.text(.Left, 72.5, 11.3, 4.2, pearl.faded(a), "Boost up")
+    key(mut w, 10.5, 18.0, 5.6, "R", a)
+    w.text(.Left, 18.5, 18.3, 4.2, pearl.faded(a), "Restart the chain")
+    if g.best > 0 {
+        w.text(.Left, 10.5, 24.5, 4.1, gold.faded(0.95 * a), "Fastest chain: ${time_of(g.best)}s")
+        w.text(.Left, 10.5, 31.0, 4.8, call.faded(a * breathing(t)), "Press any key or click to take off")
+    } else {
+        w.text(.Left, 10.5, 29.0, 4.8, call.faded(a * breathing(t)), "Press any key or click to take off")
+    }
+    w.box(.BottomLeft, 5.0, 2.2, 35.0, 5.8, 1.4, ink.faded(0.62 * a))
+    w.text(.BottomLeft, 8.0, 3.1, 3.8, pearl.faded(0.85 * a), "M: sound on or off")
 }
 
 fn hud(mut w: kit.Words, g: Play) {
@@ -60,24 +65,24 @@ fn hud(mut w: kit.Words, g: Play) {
     if g.state == .Won {
         if since < 34 { return }
         let k = soft(34.0, 62.0, since.to_f32())
-        w.box(.Left, 6.0, 0.0, 86.0, 64.0, 3.0, ink.faded(0.72 * k))
-        w.text(.Left, 13.0, -23.5, 9.4, gold.faded(k), "ALL FIFTEEN SHATTERED")
-        w.box(.Left, 13.0, -15.6, 64.0, 0.5, 0.2, gold.faded(0.7 * k))
-        w.text(.Left, 13.0, -10.0, 5.4, pearl.faded(k), "${time_of(g.win_steps)} seconds in the air")
-        w.text(.Left, 13.0, -3.4, 4.7, pearl.faded(k * 0.9), "${g.shots} shots, ${g.hits} clean snipes")
-        w.text(.Left, 13.0, 2.6, 4.7, pearl.faded(k * 0.9), if g.win_steps <= g.best { "Your fastest chain yet" } else { "Fastest chain: ${time_of(g.best)} seconds" })
-        w.text(.Left, 13.0, 15.0, 5.4, call.faded(k * breathing(t)), "R to fly again")
+        w.box(.Left, 5.0, 0.0, 90.0, 62.0, 3.0, ink.faded(0.76 * k))
+        w.text(.Left, 10.5, -22.5, 7.6, gold.faded(k), "ALL 15 SHATTERED")
+        w.box(.Left, 10.5, -15.2, 74.0, 0.5, 0.2, gold.faded(0.7 * k))
+        w.text(.Left, 10.5, -9.5, 5.2, pearl.faded(k), "${time_of(g.win_steps)} seconds in the air")
+        w.text(.Left, 10.5, -3.0, 4.6, pearl.faded(k * 0.9), "${g.shots} shots, ${g.hits} clean snipes")
+        w.text(.Left, 10.5, 3.0, 4.6, pearl.faded(k * 0.9), if g.win_steps <= g.best { "Your fastest chain yet" } else { "Fastest chain: ${time_of(g.best)} seconds" })
+        w.text(.Left, 10.5, 15.0, 5.2, call.faded(k * breathing(t)), "R to fly again")
         return
     }
     if g.state == .Lost {
         if since < 22 { return }
         let k = soft(22.0, 42.0, since.to_f32())
-        w.box(.Left, 6.0, 0.0, 86.0, 52.0, 3.0, ink.faded(0.72 * k))
-        w.text(.Left, 13.0, -17.5, 10.0, kit.rgb(HUD_FIRE).faded(k), "GROUNDED")
-        w.box(.Left, 13.0, -10.0, 62.0, 0.5, 0.2, gold.faded(0.7 * k))
-        w.text(.Left, 13.0, -5.0, 4.9, pearl.faded(k), "Your boots touched the marked floor.")
-        w.text(.Left, 13.0, 1.2, 4.9, pearl.faded(k), "You shattered ${g.kills} of ${ORB_N} orbs in ${time_of(g.ended - g.began)} seconds.")
-        w.text(.Left, 13.0, 12.0, 5.4, call.faded(k * breathing(t)), "R to take off again")
+        w.box(.Left, 5.0, 0.0, 90.0, 54.0, 3.0, ink.faded(0.76 * k))
+        w.text(.Left, 10.5, -18.5, 9.2, kit.rgb(HUD_FIRE).faded(k), "GROUNDED")
+        w.box(.Left, 10.5, -11.0, 74.0, 0.5, 0.2, gold.faded(0.7 * k))
+        w.text(.Left, 10.5, -5.5, 4.6, pearl.faded(k), "Your boots touched the marked floor.")
+        w.text(.Left, 10.5, 0.8, 4.6, pearl.faded(k), "${g.kills} of ${ORB_N} orbs in ${time_of(g.ended - g.began)} seconds.")
+        w.text(.Left, 10.5, 12.5, 5.2, call.faded(k * breathing(t)), "R to take off again")
         return
     }
 
@@ -126,12 +131,13 @@ fn hud(mut w: kit.Words, g: Play) {
     // boost refreshed toast, only when a spent jet has just come back
     if g.toasted > 0 && g.clock >= g.toasted && g.clock - g.toasted < 56 {
         let ks = 1.0 - soft(36.0, 56.0, (g.clock - g.toasted).to_f32())
-        w.text(.Bottom, 0.0, 16.5, 4.8, gd.faded(ks), "BOOST REFRESHED")
+        w.text(.Bottom, 0.0, 17.5, 4.8, gd.faded(ks), "BOOST REFRESHED")
     }
     // opening hint
     if g.clock - g.began < 270 {
         let kh = 1.0 - soft(210.0, 270.0, (g.clock - g.began).to_f32())
-        w.box(.Bottom, 0.0, 4.0, 92.0, 8.4, 2.0, ik.faded(0.62 * kh))
-        w.text(.Bottom, 0.0, 6.4, 4.3, p.faded(kh), "WASD drift  -  Space boosts up  -  Left Click snipes  -  every hit refills the jets")
+        w.box(.Bottom, 0.0, 3.0, 90.0, 11.2, 2.0, ik.faded(0.62 * kh))
+        w.text(.Bottom, 0.0, 8.8, 4.0, p.faded(kh), "WASD drift  -  Space boost  -  Click snipe")
+        w.text(.Bottom, 0.0, 4.6, 4.0, gd.faded(0.95 * kh), "Every hit refills your jets")
     }
 }

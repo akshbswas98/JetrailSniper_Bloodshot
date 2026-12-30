@@ -1,0 +1,15 @@
+# Taking off from the menu, firing a shot, and returning to the menu keeps the game ready.
+seed 1
+expect state = menu
+tap begin
+expect state = playing
+wait 5
+hold fire 1
+expect shots = 1
+tap menu
+expect state = menu
+expect shots = 0
+wait 10
+expect state = menu
+tap begin
+expect state = playing

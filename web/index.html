@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06152C">
+<title>A game</title>
+<style>
+  /* Barlow Semi Condensed, SIL Open Font License: letters.ttf, see THIRD-PARTY-NOTICES.md */
+  @font-face { font-family: Letters; src: url(letters.ttf) format("truetype"); font-weight: 600; font-display: block; }
+  :root {
+    --ink: rgba(6, 21, 44, 0.84);
+    --ink-deep: rgba(4, 14, 32, 0.92);
+    --gold: #FFC95C;
+    --gold-hot: #FFE9A8;
+    --pearl: #FFF8E8;
+    --magenta: #FF5CBC;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; height: 100dvh;
+    background: #06152C; color: var(--pearl); overflow: hidden;
+    overscroll-behavior: none;
+    font-family: system-ui, -apple-system, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  canvas, #words { position: fixed; inset: 0; width: 100%; height: 100%; }
+  canvas { display: block; touch-action: none; }
+  #words { pointer-events: none; overflow: hidden; transition: opacity 0.2s ease; }
+  #words.menu-hidden { opacity: 0; }
+  #words > * { position: absolute; box-sizing: border-box; }
+  #words > .text { white-space: pre; line-height: 1; font-family: Letters, system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.015em; text-shadow: 0 0.05em 0.1em #000a, 0 0 0.45em #0006; }
+  #words > .title { letter-spacing: -0.005em; }
+  #words > .panel { background-image: linear-gradient(#ffffff1c, #ffffff05 45%, #00000014); box-shadow: inset 0 0 0 calc(var(--unit) * 0.16) #ffffff1f, inset 0 calc(var(--unit) * 0.22) 0 #ffffff24, 0 calc(var(--unit) * 0.8) calc(var(--unit) * 2.6) #00000059; backdrop-filter: blur(calc(var(--unit) * 1.3)) saturate(1.25); -webkit-backdrop-filter: blur(calc(var(--unit) * 1.3)) saturate(1.25); }
+  #words > .strip { background-image: linear-gradient(#ffffff4d, #ffffff00 45%, #00000033); }
+  #sound { position: fixed; left: 50%; bottom: max(6%, calc(var(--safe-b) + 16px)); transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: #000b; font: 600 16px Letters, system-ui, sans-serif; pointer-events: none; z-index: 60; }
+  #sound[hidden] { display: none; }
+  #stop { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; background: #040d1ce8; z-index: 100; }
+  #stop[hidden] { display: none; }
+  #stop h1 { margin: 0; font-family: Letters, system-ui, sans-serif; color: var(--gold); font-size: clamp(26px, 5vw, 38px); }
+  #stop p { max-width: 56ch; line-height: 1.5; margin: 0 auto; color: var(--pearl); opacity: 0.92; font-size: 15px; }
+  #stop button { justify-self: center; margin-top: 8px; padding: 10px 24px; border-radius: 10px; border: 1px solid rgba(255, 201, 92, 0.5); background: rgba(255, 201, 92, 0.16); color: var(--gold-hot); font: 600 16px Letters, system-ui, sans-serif; cursor: pointer; }
+
+  /* ---------- Main Menu ---------- */
+  #menu-overlay {
+    position: fixed; inset: 0; z-index: 30; pointer-events: none;
+    display: flex; align-items: center; justify-content: flex-start;
+    padding: max(18px, var(--safe-t)) max(18px, var(--safe-r)) max(18px, var(--safe-b)) max(28px, calc(var(--safe-l) + 20px));
+  }
+  #menu-overlay[hidden] { display: none; }
+  .menu-card {
+    pointer-events: auto;
+    width: min(440px, 48vw);
+    max-height: calc(100dvh - 36px - var(--safe-t) - var(--safe-b));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: linear-gradient(165deg, rgba(11, 31, 64, 0.88), rgba(5, 16, 36, 0.90));
+    border: 1px solid rgba(255, 201, 92, 0.28);
+    border-top: 2px solid rgba(255, 201, 92, 0.72);
+    border-radius: 18px;
+    padding: 22px 24px 20px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  }
+  .menu-eyebrow {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font: 600 12px Letters, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(255, 233, 168, 0.8); margin-bottom: 4px;
+  }
+  .best-pill {
+    padding: 3px 9px; border-radius: 999px;
+    background: rgba(255, 92, 188, 0.16); border: 1px solid rgba(255, 92, 188, 0.45);
+    color: #FFB8E2; font-size: 12px; letter-spacing: 0.04em;
+  }
+  .best-pill[hidden] { display: none; }
+  .menu-title {
+    margin: 0; font: 600 clamp(30px, 4.8vw, 44px)/1.02 Letters, system-ui, sans-serif;
+    letter-spacing: 0.01em; color: var(--gold);
+    text-shadow: 0 2px 18px rgba(255, 201, 92, 0.28);
+  }
+  .menu-sub {
+    margin: 8px 0 14px; font-size: 14px; line-height: 1.45; color: rgba(255, 248, 232, 0.88);
+  }
+  .menu-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    padding: 4px; border-radius: 11px; background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 16px;
+  }
+  .menu-tab {
+    border: 0; border-radius: 8px; padding: 8px 6px; cursor: pointer;
+    background: transparent; color: rgba(255, 248, 232, 0.72);
+    font: 600 14px Letters, system-ui, sans-serif; letter-spacing: 0.04em;
+    transition: background 0.15s, color 0.15s;
+  }
+  .menu-tab.active {
+    background: rgba(255, 201, 92, 0.2); color: var(--gold-hot);
+    box-shadow: inset 0 0 0 1px rgba(255, 201, 92, 0.42);
+  }
+  .tab-pane[hidden] { display: none; }
+
+  .rule-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px;
+  }
+  .rule-chip {
+    padding: 9px 11px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .rule-chip strong {
+    display: block; font: 600 13px Letters, system-ui, sans-serif; letter-spacing: 0.04em;
+    color: var(--gold); margin-bottom: 2px;
+  }
+  .rule-chip span { font-size: 12px; color: rgba(255, 248, 232, 0.8); line-height: 1.3; display: block; }
+
+  .cta-btn {
+    width: 100%; border: 0; border-radius: 12px; padding: 14px 18px; cursor: pointer;
+    background: linear-gradient(135deg, #FFD36E, #F5A623);
+    color: #06152C; font: 600 20px Letters, system-ui, sans-serif; letter-spacing: 0.08em;
+    box-shadow: 0 8px 26px rgba(255, 185, 64, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .cta-btn:active { transform: scale(0.98); filter: brightness(0.96); }
+  .quick-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+  }
+  .ghost-btn {
+    border: 1px solid rgba(255, 248, 232, 0.22); border-radius: 10px;
+    padding: 9px 10px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.06); color: var(--pearl);
+    font: 600 13px Letters, system-ui, sans-serif; letter-spacing: 0.04em;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .ghost-btn:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 201, 92, 0.45); }
+  .ghost-btn:active { transform: scale(0.98); }
+
+  .ctrl-list { display: grid; gap: 8px; }
+  .ctrl-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 11px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+  }
+  .ctrl-key {
+    padding: 3px 9px; border-radius: 6px;
+    background: #F6E6C4; color: #06152C; font: 600 13px Letters, system-ui, sans-serif;
+    box-shadow: 0 2px 0 #7A5C2A; white-space: nowrap;
+  }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13.5px;
+  }
+  .setting-row:last-of-type { border-bottom: 0; }
+  .seg-group { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.3); padding: 3px; border-radius: 8px; }
+  .seg-btn {
+    border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer;
+    background: transparent; color: rgba(255, 248, 232, 0.72);
+    font: 600 12px Letters, system-ui, sans-serif;
+  }
+  .seg-btn.active { background: rgba(255, 201, 92, 0.24); color: var(--gold-hot); }
+  input[type="range"] { width: 120px; accent-color: var(--gold); cursor: pointer; }
+  .menu-foot {
+    margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: rgba(255, 248, 232, 0.62);
+  }
+  .menu-foot a { color: rgba(255, 233, 168, 0.85); text-decoration: none; }
+
+  @media (max-width: 719px) and (orientation: portrait) {
+    #menu-overlay {
+      align-items: flex-end; justify-content: center;
+      padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(14px, var(--safe-b)) max(12px, var(--safe-l));
+    }
+    .menu-card {
+      width: 100%; max-width: 440px;
+      max-height: 64dvh; padding: 16px 16px 14px; border-radius: 16px;
+    }
+    .menu-sub { margin: 6px 0 10px; font-size: 13px; }
+    .rule-grid { gap: 6px; margin-bottom: 12px; }
+    .cta-btn { padding: 12px 16px; font-size: 18px; }
+  }
+  @media (max-height: 480px) {
+    #menu-overlay { padding: 10px max(14px, var(--safe-r)) 10px max(14px, var(--safe-l)); }
+    .menu-card { width: min(400px, 54vw); max-height: calc(100dvh - 20px); padding: 14px 16px; }
+    .menu-sub { display: none; }
+    .rule-grid { margin-bottom: 10px; gap: 6px; }
+    .rule-chip { padding: 6px 9px; }
+    .cta-btn { padding: 10px 14px; font-size: 17px; }
+  }
+
+  /* ---------- Top Utility Bar (Playing) ---------- */
+  #hud-actions {
+    position: fixed; z-index: 35; left: 50%; transform: translateX(-50%);
+    top: max(10px, calc(var(--safe-t) + 6px));
+    display: flex; gap: 8px; pointer-events: auto;
+  }
+  #hud-actions[hidden] { display: none; }
+  .hud-pill {
+    border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
+    background: rgba(6, 21, 44, 0.68); color: var(--pearl);
+    font: 600 13px Letters, system-ui, sans-serif; letter-spacing: 0.04em;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    touch-action: manipulation;
+  }
+  .hud-pill:active { transform: scale(0.95); }
+  @media (max-width: 640px) {
+    #hud-actions { top: calc(max(8px, var(--safe-t)) + 16.5vmin); }
+  }
+
+  /* ---------- Mobile Touch Controls ---------- */
+  #touch-hud { position: fixed; inset: 0; z-index: 25; pointer-events: none; touch-action: none; }
+  #touch-hud[hidden] { display: none; }
+  #joy-zone {
+    position: absolute; left: 0; top: 18%; bottom: 0; width: 46%;
+    pointer-events: auto; touch-action: none;
+  }
+  #look-zone {
+    position: absolute; right: 0; top: 18%; bottom: 0; width: 54%;
+    pointer-events: auto; touch-action: none;
+  }
+  #joy-base {
+    position: absolute;
+    left: max(22px, calc(var(--safe-l) + 18px));
+    bottom: max(26px, calc(var(--safe-b) + 22px));
+    width: 116px; height: 116px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 248, 232, 0.06), rgba(6, 21, 44, 0.42));
+    border: 2px solid rgba(255, 201, 92, 0.34);
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    transition: opacity 0.15s;
+    opacity: 0.72;
+  }
+  #joy-base.active { opacity: 1; border-color: rgba(255, 201, 92, 0.8); }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%;
+    width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #FFE9A8, #FFC95C);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  .touch-actions {
+    position: absolute;
+    right: max(20px, calc(var(--safe-r) + 16px));
+    bottom: max(24px, calc(var(--safe-b) + 20px));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 14px;
+    pointer-events: none;
+  }
+  .t-btn {
+    pointer-events: auto; touch-action: none;
+    border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.32);
+    display: grid; place-content: center; text-align: center;
+    font: 600 14px Letters, system-ui, sans-serif; letter-spacing: 0.06em;
+    color: var(--pearl);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    transition: transform 0.08s ease, filter 0.12s ease;
+  }
+  .t-btn.pressed { transform: scale(0.92); filter: brightness(1.15); }
+  #btn-boost {
+    width: 72px; height: 72px;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 201, 92, 0.42), rgba(6, 21, 44, 0.78));
+    border-color: rgba(255, 201, 92, 0.72);
+  }
+  #btn-boost.empty { opacity: 0.45; border-color: rgba(255, 255, 255, 0.2); }
+  #boost-pips { display: flex; gap: 4px; justify-content: center; margin-top: 3px; }
+  .pip { width: 10px; height: 5px; border-radius: 3px; background: rgba(255, 248, 232, 0.25); }
+  .pip.on { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+  #btn-fire {
+    width: 92px; height: 92px; font-size: 17px;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 92, 188, 0.52), rgba(10, 22, 52, 0.85));
+    border-color: rgba(255, 92, 188, 0.85);
+    color: #FFF8E8;
+  }
+
+  /* ---------- End & Pause Overlays ---------- */
+  #end-actions {
+    position: fixed; z-index: 35;
+    left: 50%; transform: translateX(-50%);
+    bottom: max(22px, calc(var(--safe-b) + 18px));
+    display: flex; gap: 12px; pointer-events: auto;
+  }
+  #end-actions[hidden] { display: none; }
+  #end-actions button {
+    border: 0; border-radius: 12px; padding: 12px 22px; cursor: pointer;
+    font: 600 17px Letters, system-ui, sans-serif; letter-spacing: 0.05em;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  #btn-end-restart { background: linear-gradient(135deg, #FFD36E, #F5A623); color: #06152C; }
+  #btn-end-menu { background: rgba(6, 21, 44, 0.86); color: var(--pearl); border: 1px solid rgba(255, 248, 232, 0.28); }
+
+  #pause-overlay {
+    position: fixed; inset: 0; z-index: 45;
+    display: grid; place-content: center; padding: 20px;
+    background: rgba(4, 12, 28, 0.58);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #pause-overlay[hidden] { display: none; }
+  .pause-card {
+    width: min(360px, 90vw);
+    background: linear-gradient(165deg, rgba(11, 31, 64, 0.94), rgba(5, 16, 36, 0.96));
+    border: 1px solid rgba(255, 201, 92, 0.35); border-radius: 16px;
+    padding: 20px; display: grid; gap: 10px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+  }
+  .pause-card h2 { margin: 0 0 4px; font: 600 28px Letters, system-ui, sans-serif; color: var(--gold); text-align: center; }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<div id="words" aria-live="off"></div>
+
+<div id="menu-overlay" hidden>
+  <div class="menu-card" role="dialog" aria-label="Main Menu">
+    <div class="menu-eyebrow">
+      <span>SANCTUARY ARENA</span>
+      <span id="menu-best" class="best-pill" hidden>BEST 0.0s</span>
+    </div>
+    <h1 class="menu-title">JETRAIL SNIPER</h1>
+    <p class="menu-sub">Shatter all 15 hovering magenta orbs in one unbroken airborne chain. Every snipe refills your jets.</p>
+
+    <div class="menu-tabs" role="tablist">
+      <button type="button" class="menu-tab active" data-tab="play" role="tab" aria-selected="true">PLAY</button>
+      <button type="button" class="menu-tab" data-tab="controls" role="tab" aria-selected="false">CONTROLS</button>
+      <button type="button" class="menu-tab" data-tab="settings" role="tab" aria-selected="false">SETTINGS</button>
+    </div>
+
+    <div class="tab-pane" data-pane="play">
+      <div class="rule-grid">
+        <div class="rule-chip"><strong>15 TARGET ORBS</strong><span>Snipe all 15 in one flight</span></div>
+        <div class="rule-chip"><strong>INSTANT REFILL</strong><span>Every hit restores 2 jets</span></div>
+        <div class="rule-chip"><strong>AIM ASSIST</strong><span>Crosshair slows near orbs</span></div>
+        <div class="rule-chip"><strong>DON'T LAND</strong><span>Floor contact grounds you</span></div>
+      </div>
+      <button type="button" id="btn-play" class="cta-btn">TAKE OFF</button>
+      <div class="quick-row">
+        <button type="button" id="btn-menu-sound" class="ghost-btn">SOUND: ON</button>
+        <button type="button" id="btn-menu-quality" class="ghost-btn">QUALITY: MED</button>
+      </div>
+    </div>
+
+    <div class="tab-pane" data-pane="controls" hidden>
+      <div class="ctrl-list" id="ctrl-touch">
+        <div class="ctrl-item"><span>Air Drift</span><span class="ctrl-key">Left Stick</span></div>
+        <div class="ctrl-item"><span>Aim Camera</span><span class="ctrl-key">Right Drag</span></div>
+        <div class="ctrl-item"><span>Fire &amp; Track</span><span class="ctrl-key">FIRE Button</span></div>
+        <div class="ctrl-item"><span>Jet Boost Up</span><span class="ctrl-key">BOOST Button</span></div>
+      </div>
+      <div class="ctrl-list" id="ctrl-desk" style="margin-top: 8px;">
+        <div class="ctrl-item"><span>Air Drift</span><span class="ctrl-key">W A S D</span></div>
+        <div class="ctrl-item"><span>Aim / Snipe</span><span class="ctrl-key">Mouse / Click</span></div>
+        <div class="ctrl-item"><span>Jet Boost / Restart</span><span class="ctrl-key">Space / R</span></div>
+      </div>
+    </div>
+
+    <div class="tab-pane" data-pane="settings" hidden>
+      <div class="setting-row">
+        <span>Graphics Quality</span>
+        <div class="seg-group" id="set-quality">
+          <button type="button" class="seg-btn" data-val="low">LOW</button>
+          <button type="button" class="seg-btn" data-val="medium">MED</button>
+          <button type="button" class="seg-btn" data-val="high">HIGH</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>Aim Sensitivity</span>
+        <input type="range" id="set-sens" min="0.4" max="2.2" step="0.1" value="1.0" aria-label="Aim Sensitivity">
+      </div>
+      <div class="setting-row">
+        <span>Touch Controls</span>
+        <div class="seg-group" id="set-touch">
+          <button type="button" class="seg-btn" data-val="auto">AUTO</button>
+          <button type="button" class="seg-btn" data-val="on">ON</button>
+          <button type="button" class="seg-btn" data-val="off">OFF</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>Audio</span>
+        <button type="button" id="set-sound" class="ghost-btn">ON</button>
+      </div>
+    </div>
+
+    <div class="menu-foot">
+      <span id="menu-mode-note">Ready for takeoff</span>
+      <a href="licences.html">Licences</a>
+    </div>
+  </div>
+</div>
+
+<div id="hud-actions" hidden>
+  <button type="button" id="btn-top-sound" class="hud-pill">SND</button>
+  <button type="button" id="btn-top-restart" class="hud-pill">RESTART</button>
+  <button type="button" id="btn-top-menu" class="hud-pill">MENU</button>
+</div>
+
+<div id="touch-hud" hidden>
+  <div id="joy-zone">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+  </div>
+  <div id="look-zone"></div>
+  <div class="touch-actions">
+    <div id="btn-boost" class="t-btn" role="button" aria-label="Boost">
+      <span>BOOST</span>
+      <div id="boost-pips"><span class="pip on"></span><span class="pip on"></span></div>
+    </div>
+    <div id="btn-fire" class="t-btn" role="button" aria-label="Fire">FIRE</div>
+  </div>
+</div>
+
+<div id="end-actions" hidden>
+  <button type="button" id="btn-end-restart">FLY AGAIN</button>
+  <button type="button" id="btn-end-menu">MAIN MENU</button>
+</div>
+
+<div id="pause-overlay" hidden>
+  <div class="pause-card" role="dialog" aria-label="Paused">
+    <h2>PAUSED</h2>
+    <button type="button" id="btn-pause-resume" class="cta-btn">RESUME</button>
+    <button type="button" id="btn-pause-restart" class="ghost-btn">RESTART CHAIN</button>
+    <div class="setting-row">
+      <span>Sensitivity</span>
+      <input type="range" id="pause-sens" min="0.4" max="2.2" step="0.1" value="1.0" aria-label="Pause Aim Sensitivity">
+    </div>
+    <button type="button" id="btn-pause-sound" class="ghost-btn">SOUND: ON</button>
+    <button type="button" id="btn-pause-menu" class="ghost-btn">MAIN MENU</button>
+  </div>
+</div>
+
+<div id="sound" role="status" hidden></div>
+<div id="stop" role="alert" hidden><h1></h1><p></p><button type="button" id="btn-reload" hidden>Reload</button></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

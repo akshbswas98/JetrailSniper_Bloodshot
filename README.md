@@ -26,6 +26,8 @@ node ../orc-blood/cli/orc.mjs open               # play in your own browser; Ctr
 
 ## Controls
 
+### Desktop (Keyboard & Mouse)
+
 | Input | Action |
 |---|---|
 | W A S D | air drift |
@@ -33,9 +35,20 @@ node ../orc-blood/cli/orc.mjs open               # play in your own browser; Ctr
 | Left Click | fire the rail beam |
 | Space | jet boost up (two charges; every snipe refills them) |
 | R | restart |
+| Esc | pause / menu |
 | M | sound on or off |
 
-Press any key or click on the title screen to take off.
+### Mobile / Touch WebView (Android & iOS)
+
+| Input | Action |
+|---|---|
+| Left Virtual Stick | air drift |
+| Right Drag | aim camera |
+| FIRE Button | fire beam (drag while holding to track orbs) |
+| BOOST Button | jet boost up |
+| Top Pill Bar | sound toggle, restart, pause / menu |
+
+Use the **TAKE OFF** button (or press any movement key / click) on the main menu to start.
 
 ## Rules
 
@@ -51,7 +64,9 @@ Press any key or click on the title screen to take off.
 | `game/game.blood` | rules: flight, aiming, boost, rail shots, win and lose, the game's own player |
 | `game/world.blood` | triangle meshes built in code: columns, orbs, rifle, ranger, floor, rings |
 | `game/picture.blood` | what is drawn: light and air, sanctuary, orbs, beams, cameras |
-| `game/hud.blood` | title, on-screen words, win and lose panels |
+| `game/hud.blood` | HUD words, win and lose panels, fallback title card |
+| `web/` | responsive main menu, mobile Android/iOS WebView support, multi-touch controls |
+| `scripts/build.mjs` | runs `orc publish` and overlays `web/` into `publish/` |
 | `game/web.blood`, `game/package.blood` | page exports and package manifest (leave as generated) |
 | `plays/` | written input scripts that `orc check` replays: win, lose, restart |
 | `engine/` | the ORC BLOOD engine packages, vendored unchanged (do not edit) |
@@ -63,20 +78,19 @@ Press any key or click on the title screen to take off.
 node ../orc-blood/cli/orc.mjs check        # types, build, sounds, picture, plays and unit tests
 node ../orc-blood/cli/orc.mjs see --at 1s  # render a picture into .orc/see/
 node ../orc-blood/cli/orc.mjs play --auto  # the game's own player plays a full run
-node ../orc-blood/cli/orc.mjs publish      # build the static site into publish/
+node scripts/build.mjs                     # build the static site with mobile & main menu into publish/
 ```
 
 ## Deploy to Cloudflare Pages
 
-`orc publish` writes a plain static site into `publish/` (12 files, about 2.7 MB). It needs no server
-and no special settings.
+`node scripts/build.mjs` runs `orc publish` and applies the mobile WebView & Main Menu overlay from `web/` into `publish/`. It needs no server and no special settings.
 
 **Direct upload from your computer** (set up once, then one command per release):
 
 ```sh
 npx wrangler login
 npx wrangler pages project create jetrail-sniper --production-branch main
-node ../orc-blood/cli/orc.mjs publish
+node scripts/build.mjs
 npx wrangler pages deploy publish --project-name jetrail-sniper
 ```
 
@@ -89,7 +103,7 @@ Use these settings:
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
-| Build command | `git clone --depth 1 https://github.com/TheOrcDev/orc-blood /tmp/orc-blood && node /tmp/orc-blood/cli/orc.mjs doctor --install && node /tmp/orc-blood/cli/orc.mjs publish` |
+| Build command | `git clone --depth 1 https://github.com/TheOrcDev/orc-blood /tmp/orc-blood && node /tmp/orc-blood/cli/orc.mjs doctor --install && node scripts/build.mjs /tmp/orc-blood/cli/orc.mjs` |
 | Build output directory | `publish` |
 
 This build downloads the ORC BLOOD toolchain on every deploy and takes a few minutes. Check the log

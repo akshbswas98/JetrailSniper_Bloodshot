@@ -14,6 +14,7 @@ const BOOST: u32 = 4
 const FIRE: u32 = 5
 const RESTART: u32 = 6
 const BEGIN: u32 = 7
+const MENU: u32 = 8
 
 /// Steps the launch click is kept from firing a wasted rail beam.
 const START_COOLDOWN: u32 = 10
@@ -129,6 +130,7 @@ impl kit.Game for Play {
             .action("fire", ["Mouse0"])
             .action("restart", ["KeyR"])
             .action("begin", ["Enter", "NumpadEnter", "ShiftLeft", "ShiftRight", "KeyE", "KeyQ", "KeyF"])
+            .action("menu", ["Tab"])
     }
 
     fn meshes(level: u32) -> Vec<kit.Mesh> { own_meshes(level) }
@@ -141,6 +143,16 @@ impl kit.Game for Play {
         g.recoil *= 0.82
         if g.kick < 0.002 { g.kick = 0.0 }
         if g.recoil < 0.002 { g.recoil = 0.0 }
+        // Tab returns to the title screen cleanly, keeping the clock and best chain.
+        if g.state != .Menu && i.pressed(MENU) {
+            let (keep_clock, keep_best) = (g.clock, g.best)
+            g = fresh(g.seed, g.detail)
+            g.clock = keep_clock
+            g.best = keep_best
+            g.state = .Menu
+            s.play(.Click, kit.How { loud: 0.7, pitch: 0.9 })
+            return
+        }
         // R is a new takeoff at any time once airborne; the clock and the best chain stay.
         if g.state != .Menu && i.pressed(RESTART) {
             let (keep_clock, keep_best) = (g.clock, g.best)

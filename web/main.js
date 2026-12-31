@@ -585,6 +585,10 @@ function live({ game, host, module, levelName, seed, words }, cover) {
   };
   const paint = (between) => {
     host.run(game.draw(...fit(), between));
+    if (curState === 'menu') {
+      words.show('', innerWidth, innerHeight);
+      return;
+    }
     let wText = game.words();
     if (curState === 'playing') {
       const lines = wText.split('\n');

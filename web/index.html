@@ -33,8 +33,8 @@
   }
   canvas, #words { position: fixed; inset: 0; width: 100%; height: 100%; }
   canvas { display: block; touch-action: none; }
-  #words { pointer-events: none; overflow: hidden; transition: opacity 0.2s ease; }
-  #words.menu-hidden { opacity: 0; }
+  #words { pointer-events: none; overflow: hidden; }
+  #words.menu-hidden { display: none; }
   #words > * { position: absolute; box-sizing: border-box; }
   #words > .text { white-space: pre; line-height: 1; font-family: Letters, system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.015em; text-shadow: 0 0.05em 0.1em #000a, 0 0 0.45em #0006; }
   #words > .title { letter-spacing: -0.005em; }

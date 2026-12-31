@@ -51,25 +51,61 @@ async function open() {
     throw no(!isSecureContext ? `${hint} Also ensure the page is served over HTTPS or localhost.` : hint);
   }
   const isWin = /Windows/.test(navigator.userAgent);
-  const adapter = tool
-    ? await navigator.gpu.requestAdapter({ forceFallbackAdapter: true })
-    : (await (isWin ? navigator.gpu.requestAdapter() : navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })).catch(() => null))
-      ?? (await navigator.gpu.requestAdapter().catch(() => null))
-      ?? (await navigator.gpu.requestAdapter({ powerPreference: 'low-power' }).catch(() => null));
-  if (!adapter) {
-    throw no(`Your device or WebView found no usable WebGPU adapter. Ensure hardware acceleration is enabled.${/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? ' On Linux, enable Unsafe WebGPU Support and Vulkan in chrome://flags.' : ''}`);
+  const tryAdapter = async (opts) => {
+    try { return await navigator.gpu.requestAdapter(opts); } catch { return null; }
+  };
+  let adapter = null;
+  let usedCompat = false;
+  if (tool) {
+    adapter = await tryAdapter({ forceFallbackAdapter: true });
+  } else {
+    const attempts = isWin
+      ? [undefined, { powerPreference: 'low-power' }, { featureLevel: 'compatibility' }, { forceFallbackAdapter: true }, { featureLevel: 'compatibility', forceFallbackAdapter: true }]
+      : [
+          { powerPreference: 'high-performance' },
+          undefined,
+          { powerPreference: 'low-power' },
+          { featureLevel: 'compatibility' },
+          { featureLevel: 'compatibility', powerPreference: 'low-power' },
+          { forceFallbackAdapter: true },
+          { featureLevel: 'compatibility', forceFallbackAdapter: true },
+        ];
+    for (const opts of attempts) {
+      adapter = await tryAdapter(opts);
+      if (adapter) {
+        usedCompat = Boolean(opts?.featureLevel === 'compatibility' || adapter.isCompatibilityMode);
+        break;
+      }
+    }
   }
-  const device = await adapter.requestDevice();
+  if (!adapter) {
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const android = /Android/.test(navigator.userAgent);
+    const tip = ios
+      ? 'If you are inside an app WebView, open this link in Safari (iOS 26+) or enable WebGPU in Safari Feature Flags.'
+      : android
+        ? 'Your Android WebView or GPU driver currently blocks WebGPU. Try opening in Chrome (v130+), updating Android System WebView, or enabling Hardware Acceleration.'
+        : `Ensure hardware acceleration is enabled.${/Linux/.test(navigator.userAgent) ? ' On Linux, enable Unsafe WebGPU Support and Vulkan in chrome://flags.' : ''}`;
+    throw no(`Your device or WebView found no usable WebGPU adapter. ${tip}`);
+  }
+  let device;
+  try {
+    device = await adapter.requestDevice();
+  } catch (e) {
+    throw no(`WebGPU device creation failed on this device: ${e.message}`);
+  }
   const answer = await get('game.wasm'), code = answer.ok ? await pieces('game.wasm', answer) : null;
   coming.done.add('game.wasm');
   if (!code) throw Object.assign(new Error('The game itself could not be loaded.'), { kind: 'file' });
   const module = await WebAssembly.compile(code);
-  const savedLevel = store.get('jetrail_level', 'medium');
-  const levelName = LEVELS[params.get('level')] !== undefined ? params.get('level') : (LEVELS[savedLevel] !== undefined ? savedLevel : 'medium');
+  const isFallback = Boolean(adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter);
+  const defaultLevel = (usedCompat || isFallback) ? 'low' : 'medium';
+  const savedLevel = store.get('jetrail_level', defaultLevel);
+  const levelName = LEVELS[params.get('level')] !== undefined ? params.get('level') : (LEVELS[savedLevel] !== undefined ? savedLevel : defaultLevel);
   const level = LEVELS[levelName] ?? 1, seed = /^\d+$/.test(params.get('seed') ?? '') ? BigInt(params.get('seed')) : 1n;
   const game = new Game(module, { seed, level });
   document.title = game.about.name;
-  const host = new Host(device, canvas, note);
+  const host = new Host(device, canvas, note, { compatibility: usedCompat });
   device.lost.then(({ message, reason }) => { if (reason !== 'destroyed') { note({ kind: 'card', text: `the graphics card was lost: ${message}` }); stop('The graphics card stopped responding', 'Reload the page to go on.'); } });
   return { game, host, module, levelName, seed, words: new Words(document.querySelector('#words')) };
 }

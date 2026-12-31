@@ -13,11 +13,32 @@ export class StreamError extends Error {
 }
 const bad = (what, fix) => { throw new StreamError(what, fix); };
 
+const compatDepthLoad = (code) => {
+  const re = /\btextureLoad\s*\(/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(code))) {
+    let i = m.index + m[0].length, depth = 1;
+    while (i < code.length && depth > 0) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')') depth--;
+      i++;
+    }
+    const inner = code.slice(m.index + m[0].length, i - 1);
+    if (/^\s*(depth_picture|depth)\s*,/.test(inner)) {
+      out += `${code.slice(last, m.index)}0.0`;
+      last = i;
+    }
+    re.lastIndex = i;
+  }
+  return out + code.slice(last);
+};
+
 export class Host {
   /** `canvas` may be missing: then everything is made and nothing shown. `onProblem({ kind, text, line?, near? })`. */
-  constructor(device, canvas, onProblem = () => {}) {
+  constructor(device, canvas, onProblem = () => {}, { compatibility = false } = {}) {
     this.device = device;
     this.canvas = canvas;
+    this.compatibility = compatibility;
     this.onProblem = onProblem;
     this.screenFormat = navigator.gpu.getPreferredCanvasFormat();
     this.context = canvas?.getContext('webgpu');
@@ -58,6 +79,9 @@ export class Host {
     return o.texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: mip, mipLevelCount: 1 });
   }
   shader(id, code) {
+    if (this.compatibility) {
+      code = compatDepthLoad(code.replaceAll('@interpolate(flat)', '@interpolate(flat, either)'));
+    }
     const module = this.device.createShaderModule({ code });
     this.put(id, { kind: 'shader', module, code });
     this.looking.push(module.getCompilationInfo().then(({ messages }) => {
@@ -100,7 +124,13 @@ export class Host {
           case 4: {
             const [, width, height, layers, mips, format, usage] = w.subarray(a, a + 7);
             if (!width || !height || !layers || !mips) bad(`texture ${id} is ${width} x ${height} with ${layers} layers and ${mips} sizes`, 'None of them may be 0.');
-            const texture = device.createTexture({ size: [width, height, layers], mipLevelCount: mips, format: this.format(format), usage: usage | GPUTextureUsage.COPY_DST });
+            const texture = device.createTexture({
+              size: [width, height, layers],
+              mipLevelCount: mips,
+              format: this.format(format),
+              usage: usage | GPUTextureUsage.COPY_DST,
+              ...(layers > 1 && this.compatibility && { textureBindingViewDimension: '2d-array' }),
+            });
             this.put(id, { kind: 'texture', texture, own: true, view: texture.createView({ dimension: layers > 1 ? '2d-array' : '2d' }) });
             break;
           }

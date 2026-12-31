@@ -28,10 +28,11 @@ fn menu_words(mut w: kit.Words, g: Play, a: f32) {
     let t = g.clock.to_f32() * kit.STEP
     w.box(.Left, 5.0, -1.0, 90.0, 82.0, 3.0, ink.faded(0.76 * a))
     w.box(.Left, 5.0, -40.5, 90.0, 0.7, 0.3, gold.faded(0.55 * a))
-    w.text(.Left, 10.5, -33.5, 10.2, gold.faded(a), "JETRAIL SNIPER")
-    w.box(.Left, 10.5, -26.0, 74.0, 0.5, 0.2, gold.faded(0.7 * a))
-    w.text(.Left, 10.5, -20.5, 4.3, pearl.faded(a), "Shatter all 15 magenta orbs")
-    w.text(.Left, 10.5, -15.5, 4.3, pearl.faded(a), "in one airborne chain.")
+    w.text(.Left, 10.5, -34.5, 10.0, gold.faded(a), "JETRAIL SNIPER")
+    w.text(.Left, 10.5, -27.2, 4.0, call.faded(0.78 * a), "Made by Akash")
+    w.box(.Left, 10.5, -23.8, 74.0, 0.5, 0.2, gold.faded(0.7 * a))
+    w.text(.Left, 10.5, -19.2, 4.3, pearl.faded(a), "Shatter all 15 magenta orbs")
+    w.text(.Left, 10.5, -14.5, 4.3, pearl.faded(a), "in one airborne chain.")
     w.text(.Left, 10.5, -9.5, 4.2, pearl.faded(0.88 * a), "Every snipe refills your jet boost.")
     w.text(.Left, 10.5, -4.5, 4.2, pearl.faded(0.88 * a), "Touch the floor and you are grounded.")
     for (n, c) in [(0u32, "W"), (1, "A"), (2, "S"), (3, "D")] { key(mut w, 10.5 + n.to_f32() * 6.4, 4.0, 5.6, c, a) }
